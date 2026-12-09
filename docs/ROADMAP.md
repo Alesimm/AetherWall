@@ -1,5 +1,7 @@
 # Roadmap
 
+> **Enfoque acordado (2026-12-09):** proyecto para uso propio y de amigos. La prioridad es un **ejecutable que funcione bien, con UI moderna, minimalista y fácil para elegir fondos** (M0–M5). Buscador, plugins y la preparación para publicar (M6–M9) son opcionales y se harán solo si aportan valor.
+
 Secuencia guiada por **riesgo primero**: lo que puede invalidar el proyecto (integración con el escritorio en 24H2+ y rendimiento real del vídeo) se valida antes de construir la UI.
 
 Complejidad relativa: S (≤ 1 sesión), M (2–4), L (5–10), XL (>10). Son sesiones de trabajo del agente con revisión vuestra, **no** fechas comprometidas.

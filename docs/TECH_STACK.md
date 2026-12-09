@@ -20,7 +20,7 @@ Resumen de las decisiones. La justificación detallada está en `docs/RESEARCH.m
 | Análisis | Analizadores .NET (`AnalysisLevel=latest-recommended`), nullable activado, `TreatWarningsAsErrors` en CI, **CodeQL**, Dependabot, `dotnet list package --vulnerable` | — | 0006 |
 | Instalador/actualizaciones | **Velopack** (por usuario, sin admin, delta y firma) | MSIX (Store más adelante), Inno, WiX | 0007 |
 | Inicio automático | Clave `HKCU\...\Run` (opcional, desactivada por defecto) | Tarea programada, servicio | 0007 |
-| Licencia | **Pendiente**: se recomienda MPL-2.0 | MIT, Apache-2.0, GPL-3.0 | 0008 |
+| Licencia | **MIT** (repositorio privado, uso propio y de amigos) | MPL-2.0, Apache-2.0, GPL-3.0 | 0008 |
 
 ## Versiones fijadas
 

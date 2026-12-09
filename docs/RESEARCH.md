@@ -129,4 +129,4 @@ WinUI 3 sin empaquetar requiere el Windows App Runtime: se publica **self-contai
 | **MPL-2.0** | Copyleft **por archivo**: las modificaciones de nuestros archivos deben seguir abiertas, los plugins y las obras combinadas pueden tener otra licencia, incluye concesión de patentes y es compatible con GPL | **Recomendada**: protege el núcleo sin asfixiar el ecosistema de plugins |
 | GPL-3.0 | Copyleft fuerte (Lively usa GPL-3.0) | Protege mucho pero complica plugins de terceros y el uso comercial |
 
-Dependencias previstas y sus licencias: Vortice.Windows (MIT), CsWin32 (MIT), Microsoft.Data.Sqlite (MIT), Velopack (MIT), WebView2 SDK (BSD-style/MS), Windows App SDK (MIT + términos de redistribución). Todas compatibles con MPL-2.0.
+Dependencias previstas y sus licencias: Vortice.Windows (MIT), CsWin32 (MIT), Microsoft.Data.Sqlite (MIT), Velopack (MIT), WebView2 SDK (BSD-style/MS), Windows App SDK (MIT + términos de redistribución). Todas compatibles con MIT y con MPL-2.0. **Decisión final: MIT (ADR-0008).**

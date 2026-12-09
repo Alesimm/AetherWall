@@ -8,11 +8,12 @@ Leyenda: [ ] pendiente · [~] en curso · [x] hecho y verificado · [!] bloquead
 - [x] Arquitectura, stack, rendimiento, seguridad, compatibilidad, roadmap
 - [x] ADR 0001–0009 (propuestos)
 - [x] Repositorio git local con estructura inicial
-- [!] Aprobación del equipo: stack, licencia, repo GitHub privado, instalación de herramientas
+- [x] Licencia decidida: MIT (ADR-0008)
+- [x] Enfoque: uso propio y de amigos; prioridad en el ejecutable y una UI simple (M0–M5)
 
 ## M0: Fundaciones (tras la aprobación)
 - [ ] Instalar el .NET 10 SDK y las VS 2026 Build Tools (C++) — nivel B
-- [ ] Crear el repo privado `AetherWall` en GitHub y hacer push — nivel B
+- [x] Crear el repo privado `AetherWall` en GitHub y hacer push
 - [ ] Solución `AetherWall.slnx`, `Directory.Build.props`, `Directory.Packages.props`, `global.json`
 - [ ] Proyectos vacíos según `docs/ARCHITECTURE.md` + test de humo
 - [ ] CI: build + test + CodeQL + Dependabot
