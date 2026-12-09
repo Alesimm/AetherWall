@@ -1,0 +1,14 @@
+# ADR-0005: Integración con el escritorio mediante estrategias versionadas
+
+- Estado: Propuesto (pendiente de validar en el spike M1)
+- Fecha: 2026-12-09
+
+## Contexto
+No hay API pública para dibujar detrás de los iconos. El método WorkerW cambió en Windows 11 24H2 ("raised desktop": WorkerW hija de Progman). Ver RESEARCH §1.
+
+## Decisión
+`IDesktopHostStrategy` con implementaciones `LegacyWorkerW` y `RaisedDesktop` (hija de Progman bajo SHELLDLL_DefView, ventana layered alfa 255 antes de SetParent, `0x052C` con wParam 0xD y lParam 1, enviado una sola vez). Selección por **detección de estructura**, no por número de build. Se vigila `TaskbarCreated` para reconectar. Si se detecta fallo, se restaura el fondo nativo de Windows y se informa al usuario.
+
+## Consecuencias
++ Resistente a variaciones entre builds y fácil de añadir una estrategia nueva (p. ej., una futura API oficial).
+− Dependencia de comportamiento no documentado de Explorer: riesgo permanente que exige probar cada versión de Windows (incluidas las Insider).

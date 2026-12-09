@@ -1,0 +1,22 @@
+# Build
+bin/
+obj/
+artifacts/
+publish/
+Releases/
+*.user
+*.suo
+.vs/
+.idea/
+# Tests / benchmarks
+TestResults/
+BenchmarkDotNet.Artifacts/
+coverage*/
+# Secrets
+*.pfx
+*.snk
+.env*
+secrets.json
+# OS
+Thumbs.db
+desktop.ini

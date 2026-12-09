@@ -1,0 +1,27 @@
+# TASKS
+
+Leyenda: [ ] pendiente · [~] en curso · [x] hecho y verificado · [!] bloqueado
+
+## Misión 1: Auditoría, investigación y plan maestro
+- [x] Diagnóstico del entorno (`docs/ENVIRONMENT.md`)
+- [x] Investigación técnica (`docs/RESEARCH.md`)
+- [x] Arquitectura, stack, rendimiento, seguridad, compatibilidad, roadmap
+- [x] ADR 0001–0009 (propuestos)
+- [x] Repositorio git local con estructura inicial
+- [!] Aprobación del equipo: stack, licencia, repo GitHub privado, instalación de herramientas
+
+## M0: Fundaciones (tras la aprobación)
+- [ ] Instalar el .NET 10 SDK y las VS 2026 Build Tools (C++) — nivel B
+- [ ] Crear el repo privado `AetherWall` en GitHub y hacer push — nivel B
+- [ ] Solución `AetherWall.slnx`, `Directory.Build.props`, `Directory.Packages.props`, `global.json`
+- [ ] Proyectos vacíos según `docs/ARCHITECTURE.md` + test de humo
+- [ ] CI: build + test + CodeQL + Dependabot
+- [ ] Protección de `main` (comprobar si el plan de GitHub lo permite en repos privados)
+
+## M1: Spike de integración con el escritorio
+- [ ] Localizador WorkerW, estrategias Legacy y Raised
+- [ ] Ventana por monitor + D3D11 swap chain (verificar layered + flip-model)
+- [ ] Imagen estática en los 2 monitores
+- [ ] Vídeo MF con decodificación por hardware
+- [ ] Recuperación tras reiniciar Explorer
+- [ ] Mediciones reales en `docs/BENCHMARKS.md` + informe Go/No-Go
