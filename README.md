@@ -6,7 +6,7 @@
 
 Imágenes · GIF animados · Vídeos · Fondos web y shaders · Varios monitores
 
-`Estado: en desarrollo temprano. Todavía no hay versión ejecutable.`
+`Estado: prototipo 0.0.1. Imágenes y vídeos como fondo, en uno o varios monitores.`
 
 </div>
 
@@ -22,15 +22,21 @@ Tiene tres pilares:
 2. **No molesta.** Si abres un juego o una app a pantalla completa, bloqueas el PC o se apaga el monitor, el fondo **se detiene de verdad** y libera memoria y GPU. Cerrar la ventana de la app no detiene los fondos: queda un proceso mínimo en la bandeja del sistema.
 3. **Seguro con los juegos.** Es una app normal de Windows: no inyecta nada en otros procesos, no usa hooks ni drivers y no interfiere con los anticheats.
 
+## Probar el prototipo
+
+Descarga `AetherWall.exe` desde *Releases*, ábrelo, añade una imagen o un vídeo y haz clic en él. Detalles y limitaciones: [docs/INSTALLATION.md](docs/INSTALLATION.md) y [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
+
 ## Qué podrá hacer
 
 | | Funcionalidad | Fase |
 |---|---|---|
-| 🖼️ | Imágenes (JPG, PNG, WebP, AVIF, BMP) y GIF/WebP animados | MVP |
-| 🎬 | Vídeos (MP4, WebM, MKV, MOV) con decodificación por GPU | MVP |
-| 🖥️ | Un fondo distinto por monitor, o el mismo en todos | MVP |
-| ⏸️ | Pausa inteligente: juegos, pantalla completa, bloqueo, batería | MVP |
-| 📚 | Biblioteca con favoritos, colecciones y búsqueda | MVP |
+| 🖼️ | Imágenes (JPG, PNG, WebP, AVIF, BMP) | ✅ Prototipo |
+| 🎞️ | GIF/WebP animados | MVP |
+| 🎬 | Vídeos (MP4, WebM, MKV, MOV) con decodificación por GPU | ✅ Prototipo |
+| 🖥️ | Un fondo distinto por monitor, o el mismo en todos | ✅ Prototipo |
+| ⏸️ | Pausa inteligente: pantalla completa, bloqueo, pantalla apagada | ✅ Prototipo (parcial) |
+| 📚 | Biblioteca básica (añadir, quitar, aplicar) | ✅ Prototipo |
+| ⭐ | Favoritos, colecciones y búsqueda | MVP |
 | ⚡ | Perfiles Eco / Equilibrado / Alto rendimiento | MVP |
 | 🌐 | Fondos web (HTML/CSS/JS/WebGL) en un entorno aislado | MVP |
 | 📦 | Instalador sin permisos de administrador y actualizaciones automáticas | MVP |
@@ -42,11 +48,11 @@ Tiene tres pilares:
 
 - **C# / .NET 10**: un único lenguaje para todo el proyecto.
 - **WinUI 3**: interfaz nativa de Windows 11, minimalista y en modo oscuro.
-- **Direct3D 11 + Media Foundation**: render y vídeo acelerados por GPU sin dependencias pesadas.
+- **Windows.UI.Composition + Media Foundation + Direct3D 11**: la GPU decodifica el vídeo y Windows lo compone; no hay bucle de render.
 - **WebView2**: fondos web, cada uno en un proceso aislado.
 - **Velopack**: instalador y actualizaciones.
 
-Hay dos piezas principales: el **motor**, un proceso mínimo que siempre está activo y dibuja los fondos, y la **app**, la ventana que solo se abre cuando quieres elegir o configurar algo. Los detalles están en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Hay dos piezas principales: el **motor**, un proceso en segundo plano que muestra los fondos, y la **app**, la ventana que solo se abre cuando quieres elegir o configurar algo. En el prototipo son el mismo `AetherWall.exe` en dos modos. Los detalles están en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Documentación
 

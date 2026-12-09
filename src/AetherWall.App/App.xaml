@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Application
+    x:Class="AetherWall.App.App"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    RequestedTheme="Dark">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- AetherWall identity: violet to cyan. -->
+            <Color x:Key="SystemAccentColor">#7C5CFF</Color>
+            <Color x:Key="SystemAccentColorLight1">#8E74FF</Color>
+            <Color x:Key="SystemAccentColorLight2">#A492FF</Color>
+            <Color x:Key="SystemAccentColorLight3">#C3B8FF</Color>
+            <Color x:Key="SystemAccentColorDark1">#6A4BEA</Color>
+            <Color x:Key="SystemAccentColorDark2">#573AD0</Color>
+            <Color x:Key="SystemAccentColorDark3">#452BB5</Color>
+
+            <LinearGradientBrush x:Key="AetherGradientBrush" StartPoint="0,0" EndPoint="1,1">
+                <GradientStop Offset="0" Color="#7C5CFF" />
+                <GradientStop Offset="1" Color="#35D0FF" />
+            </LinearGradientBrush>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

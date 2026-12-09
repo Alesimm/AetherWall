@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- CA1806: most Win32 calls here are best-effort by design. CA1001: EngineApp cleans up at the end of Run(). -->
+    <NoWarn>$(NoWarn);CA1806;CA1001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Direct3D 11 bindings: uploads still images to the GPU so the desktop compositor can show them. -->
+    <PackageReference Include="Vortice.Direct3D11" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AetherWall.Core\AetherWall.Core.csproj" />
+  </ItemGroup>
+</Project>

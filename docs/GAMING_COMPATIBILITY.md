@@ -35,6 +35,7 @@ AetherWall es una **aplicación de escritorio normal**. No interactúa con los p
 
 | Juego / anticheat | Modo | Pausa detectada | Incidencias | Fecha / versión |
 |---|---|---|---|---|
-| _pendiente_ | | | | |
+| Ventana de prueba sin bordes que cubre el monitor secundario (no es un juego) | Borderless | ✅ pausa a los ~0,1 s de aparecer, reanuda al cerrarse | Ninguna | 2026-12-09 · 0.0.1 |
+| Juegos reales y anticheats | | _pendiente_ | | |
 
 No prometemos compatibilidad universal. Solo se documenta lo probado.

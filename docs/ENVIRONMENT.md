@@ -46,11 +46,20 @@ Configuración ideal para probar: **frecuencias mixtas** (165/60), monitor secun
 | winget | ✅ (`Microsoft.DotNet.SDK.10` 10.0.405 disponible) |
 | ffmpeg, mpv, CMake, WiX, signtool, Velopack (`vpk`) | ❌ |
 
-## Faltantes para empezar a compilar (requieren aprobación, nivel B)
+## Herramientas de compilación instaladas para el proyecto (2026-12-09)
 
-1. **.NET 10 SDK** (`winget install Microsoft.DotNet.SDK.10`): necesario para todo.
-2. **Visual Studio 2026 Build Tools** con la carga "Desarrollo para el escritorio con C++": la publicación NativeAOT del motor necesita el enlazador MSVC. También aporta el Windows SDK.
-3. Opcional después: `vpk` (herramienta global de Velopack, `dotnet tool install -g vpk`) cuando lleguemos al instalador.
+Todo vive en **`D:\AetherWall-dev`** (≈3,4 GB), fuera del repositorio y fuera de C:. No se instaló nada global ni se tocó el `PATH` del sistema.
+
+| Ruta | Contenido |
+|---|---|
+| `D:\AetherWall-dev\dotnet` | .NET SDK 10.0.405, descargado en zip desde `builds.dotnet.microsoft.com` y verificado con su SHA-512 oficial |
+| `D:\AetherWall-dev\nuget` | Caché de paquetes NuGet |
+| `D:\AetherWall-dev\artifacts` | Salida de compilación (`bin`, `obj`, `portable`) |
+| `D:\AetherWall-dev\samples` | Imagen y vídeo de prueba (`flower.mp4`, CC0, de MDN) |
+
+Para usarlo en una terminal: `. .\eng\env.ps1`. Para desinstalarlo todo: borrar `D:\AetherWall-dev`.
+
+**No instalado (a propósito):** Visual Studio Build Tools. Solo hacen falta para NativeAOT, que el prototipo no usa. Tampoco `vpk` (Velopack), que llegará con el instalador (M5).
 
 ## Perfiles de hardware objetivo
 

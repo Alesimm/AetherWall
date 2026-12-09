@@ -1,6 +1,6 @@
 # ADR-0005: Integración con el escritorio mediante estrategias versionadas
 
-- Estado: Propuesto (pendiente de validar en el spike M1)
+- Estado: Aceptado. Estrategia *Raised* validada en Windows 11 26H2 (build 26300) el 2026-12-09; estrategia *Legacy* implementada pero **sin probar**
 - Fecha: 2026-12-09
 
 ## Contexto
@@ -12,3 +12,6 @@ No hay API pública para dibujar detrás de los iconos. El método WorkerW cambi
 ## Consecuencias
 + Resistente a variaciones entre builds y fácil de añadir una estrategia nueva (p. ej., una futura API oficial).
 − Dependencia de comportamiento no documentado de Explorer: riesgo permanente que exige probar cada versión de Windows (incluidas las Insider).
+
+## Resultado de la validación (2026-12-09)
+Funciona en los dos monitores. Hallazgo clave: bajo `Progman` solo se muestra contenido de composición; GDI y `UpdateLayeredWindow` no (detalle en RESEARCH §1). Pendiente de probar: reinicio de Explorer y cambio de monitores en caliente.
