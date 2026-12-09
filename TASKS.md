@@ -17,7 +17,8 @@ Leyenda: [ ] pendiente · [~] en curso · [x] hecho y verificado · [!] bloquead
 - [ ] Solución `AetherWall.slnx`, `Directory.Build.props`, `Directory.Packages.props`, `global.json`
 - [ ] Proyectos vacíos según `docs/ARCHITECTURE.md` + test de humo
 - [ ] CI: build + test + CodeQL + Dependabot
-- [ ] Protección de `main` (comprobar si el plan de GitHub lo permite en repos privados)
+- [x] Dependabot alerts + security updates activados
+- [!] Protección de `main`: no disponible (GitHub Free + repo privado requiere Pro). Mitigación: trabajar en ramas y PR por convención
 
 ## M1: Spike de integración con el escritorio
 - [ ] Localizador WorkerW, estrategias Legacy y Raised
