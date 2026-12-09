@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <Version>0.0.1</Version>
+    <Authors>AetherWall contributors</Authors>
+    <Product>AetherWall</Product>
+    <Copyright>Copyright (c) 2026 AetherWall contributors</Copyright>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Build output outside the repo when the dev environment asks for it (see eng/env.ps1). -->
+    <ArtifactsPath Condition="'$(AETHERWALL_ARTIFACTS)' != ''">$(AETHERWALL_ARTIFACTS)</ArtifactsPath>
+  </PropertyGroup>
+</Project>

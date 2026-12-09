@@ -23,6 +23,13 @@ Lo usan Wallpaper Engine, Lively y la mayoría de alternativas. **No es una API 
   - Explorer lleva un recuento de referencias del "split": no envíes el mensaje repetidamente.
 - **Conclusión:** implementar un `DesktopHostLocator` con **estrategias versionadas** (Legacy / Raised) y detección por estructura de ventanas, no por número de build. Habrá **pruebas de integración manuales** en cada versión de Windows y se vigilará la reaparición de Explorer (`TaskbarCreated`) para reconectar.
 
+### Verificado en este equipo (Windows 11 26H2, build 26300) el 2026-12-09
+- Antes de enviar `0x052C`: `Progman` tiene `WS_EX_NOREDIRECTIONBITMAP` y un único hijo, `SHELLDLL_DefView` (con `WS_EX_LAYERED`). Tras enviarlo con `wParam = 0xD`, `lParam = 1` aparece un `WorkerW` hijo de `Progman`, sin `WS_EX_LAYERED`.
+- Nuestra ventana (`WS_EX_LAYERED`, alfa 255 fijado antes de `SetParent`), hija de `Progman` e insertada justo debajo de `SHELLDLL_DefView`, queda **detrás de los iconos y delante del fondo de Windows**, en los dos monitores (incluido el de coordenadas negativas).
+- **Solo se muestra contenido de composición.** En esa ventana, el contenido de `Windows.UI.Composition` (un `DesktopWindowTarget`) se ve perfectamente. En cambio, lo pintado con GDI en `WM_PAINT` (`SetDIBitsToDevice`, `GdiAlphaBlend`) y lo entregado con `UpdateLayeredWindow` **no se ve**, aunque las llamadas devuelven éxito. Consecuencia: todos los renderizadores deben salir por composición (o por un swap chain de composición).
+- Al terminar el proceso, las ventanas desaparecen y vuelve el fondo normal de Windows. El `WorkerW` hijo permanece hasta que Explorer se reinicia; no tiene efecto visible.
+- Sin probar todavía: reinicio de Explorer, cambio de monitores en caliente, escalado DPI distinto de 100 % y la ruta "legacy" (23H2 o anterior).
+
 ### Alternativa oficial emergente
 Windows 11 está probando fondos de vídeo nativos (`.mp4`/`.mkv` en el selector de fondo, función experimental que se activa con ViveTool en 24H2/25H2). No tiene API pública para terceros. **Riesgo/oportunidad:** si Microsoft publica una API, la adoptaremos como estrategia adicional del localizador.
 

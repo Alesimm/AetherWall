@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="AetherWall.App.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:AetherWall.App">
+
+    <Window.SystemBackdrop>
+        <MicaBackdrop Kind="BaseAlt" />
+    </Window.SystemBackdrop>
+
+    <Grid x:Name="Root" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop" Background="Transparent">
+        <Grid.Resources>
+            <MenuFlyout x:Name="ItemMenu">
+                <MenuFlyoutItem Text="Aplicar" Click="OnMenuApplyClick">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE73E;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutItem Text="Mostrar en el Explorador" Click="OnMenuRevealClick">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE838;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Quitar de la biblioteca" Click="OnMenuRemoveClick">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE74D;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
+            </MenuFlyout>
+
+            <DataTemplate x:Key="WallpaperTemplate" x:DataType="local:WallpaperItem">
+                <Grid
+                    Width="264"
+                    Height="149"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    CornerRadius="10"
+                    RightTapped="OnItemRightTapped"
+                    ToolTipService.ToolTip="{x:Bind Path}">
+                    <FontIcon FontSize="28" Glyph="&#xEB9F;" Opacity="0.25" />
+                    <Image
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Source="{x:Bind Thumbnail, Mode=OneWay}"
+                        Stretch="UniformToFill" />
+                    <Border VerticalAlignment="Bottom" Padding="12,26,12,10">
+                        <Border.Background>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Offset="0" Color="#00000000" />
+                                <GradientStop Offset="1" Color="#D0000000" />
+                            </LinearGradientBrush>
+                        </Border.Background>
+                        <TextBlock
+                            FontSize="13"
+                            FontWeight="SemiBold"
+                            Text="{x:Bind Name}"
+                            TextTrimming="CharacterEllipsis" />
+                    </Border>
+                    <Border
+                        Margin="8"
+                        Padding="7,2,7,3"
+                        HorizontalAlignment="Left"
+                        VerticalAlignment="Top"
+                        Background="#A0000000"
+                        CornerRadius="4"
+                        Visibility="{x:Bind VideoBadgeVisibility}">
+                        <TextBlock CharacterSpacing="60" FontSize="10" FontWeight="SemiBold" Text="VÍDEO" />
+                    </Border>
+                    <Border
+                        BorderBrush="{StaticResource AetherGradientBrush}"
+                        BorderThickness="2"
+                        CornerRadius="10"
+                        Visibility="{x:Bind ActiveVisibility, Mode=OneWay}" />
+                    <Border
+                        Width="24"
+                        Height="24"
+                        Margin="8"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Background="{StaticResource AetherGradientBrush}"
+                        CornerRadius="12"
+                        Visibility="{x:Bind ActiveVisibility, Mode=OneWay}">
+                        <FontIcon FontSize="12" Glyph="&#xE73E;" />
+                    </Border>
+                </Grid>
+            </DataTemplate>
+        </Grid.Resources>
+
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!--  Title bar  -->
+        <Grid x:Name="AppTitleBar" Grid.Row="0">
+            <StackPanel Margin="18,0,0,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
+                <Border Width="18" Height="18" Background="{StaticResource AetherGradientBrush}" CornerRadius="5">
+                    <Path
+                        Data="M 4.6,12.6 L 9,4.9 L 13.4,12.6"
+                        Stroke="White"
+                        StrokeEndLineCap="Round"
+                        StrokeLineJoin="Round"
+                        StrokeStartLineCap="Round"
+                        StrokeThickness="2" />
+                </Border>
+                <TextBlock VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Text="AetherWall" />
+            </StackPanel>
+        </Grid>
+
+        <!--  Header  -->
+        <Grid Grid.Row="1" Margin="32,10,32,18" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Spacing="2">
+                <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Biblioteca" />
+                <TextBlock x:Name="SubtitleText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                <ComboBox
+                    x:Name="TargetBox"
+                    MinWidth="200"
+                    AutomationProperties.Name="Pantalla de destino"
+                    VerticalAlignment="Center"
+                    DisplayMemberPath="Label"
+                    ToolTipService.ToolTip="Pantalla en la que se aplica el fondo" />
+                <Button VerticalAlignment="Center" Padding="10,7" AutomationProperties.Name="Opciones" ToolTipService.ToolTip="Opciones">
+                    <FontIcon FontSize="16" Glyph="&#xE713;" />
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight">
+                            <StackPanel Width="300" Spacing="16">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Opciones" />
+                                <ToggleSwitch
+                                    x:Name="SoundSwitch"
+                                    Header="Sonido de los vídeos"
+                                    OffContent="Silenciado"
+                                    OnContent="Activado"
+                                    Toggled="OnOptionToggled" />
+                                <ToggleSwitch
+                                    x:Name="FullscreenSwitch"
+                                    Header="Pausar con juegos y apps a pantalla completa"
+                                    OffContent="No"
+                                    OnContent="Sí"
+                                    Toggled="OnOptionToggled" />
+                                <HyperlinkButton Padding="0" Click="OnOpenLogsClick" Content="Abrir carpeta de registros" />
+                            </StackPanel>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+                <Button VerticalAlignment="Center" AutomationProperties.Name="Quitar fondo" Click="OnClearClick" ToolTipService.ToolTip="Vuelve al fondo normal de Windows">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="14" Glyph="&#xE711;" />
+                        <TextBlock Text="Quitar fondo" />
+                    </StackPanel>
+                </Button>
+                <Button VerticalAlignment="Center" AutomationProperties.Name="Añadir fondos" Click="OnAddClick" Style="{StaticResource AccentButtonStyle}">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon FontSize="14" Glyph="&#xE710;" />
+                        <TextBlock Text="Añadir" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <InfoBar x:Name="Notice" Grid.Row="2" Margin="32,0,32,12" IsOpen="False" Severity="Warning" />
+
+        <!--  Gallery  -->
+        <GridView
+            x:Name="Gallery"
+            Grid.Row="3"
+            Padding="26,0,26,16"
+            IsItemClickEnabled="True"
+            ItemClick="OnItemClick"
+            ItemTemplate="{StaticResource WallpaperTemplate}"
+            SelectionMode="None">
+            <GridView.ItemContainerStyle>
+                <Style BasedOn="{StaticResource DefaultGridViewItemStyle}" TargetType="GridViewItem">
+                    <Setter Property="Margin" Value="6" />
+                    <Setter Property="CornerRadius" Value="10" />
+                </Style>
+            </GridView.ItemContainerStyle>
+        </GridView>
+
+        <!--  Empty state  -->
+        <StackPanel
+            x:Name="EmptyState"
+            Grid.Row="3"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="14"
+            Visibility="Collapsed">
+            <Border Width="72" Height="72" HorizontalAlignment="Center" Background="{StaticResource AetherGradientBrush}" CornerRadius="20">
+                <FontIcon FontSize="30" Glyph="&#xE8B9;" />
+            </Border>
+            <TextBlock HorizontalAlignment="Center" Style="{StaticResource SubtitleTextBlockStyle}" Text="Tu biblioteca está vacía" />
+            <TextBlock
+                HorizontalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="Arrastra aquí imágenes o vídeos, o pulsa Añadir."
+                TextAlignment="Center" />
+            <Button HorizontalAlignment="Center" Click="OnAddClick" Content="Añadir fondos" Style="{StaticResource AccentButtonStyle}" />
+        </StackPanel>
+
+        <!--  Status bar  -->
+        <Border
+            Grid.Row="4"
+            Padding="32,10"
+            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+            BorderThickness="0,1,0,0">
+            <Grid>
+                <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
+                    <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="Gray" />
+                    <TextBlock
+                        x:Name="StatusText"
+                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="" />
+                </StackPanel>
+                <TextBlock
+                    x:Name="VersionText"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+                    Style="{StaticResource CaptionTextBlockStyle}"
+                    Text="" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

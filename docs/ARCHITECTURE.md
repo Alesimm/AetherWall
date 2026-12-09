@@ -2,6 +2,19 @@
 
 Estado: **propuesta** (pendiente de aprobación, ver ADR-0001 a ADR-0007).
 
+## Estado del prototipo 0.0.1 frente a este diseño
+
+El prototipo demuestra la idea con el mínimo de piezas. Diferencias con el diseño objetivo:
+
+| Diseño objetivo | Prototipo 0.0.1 |
+|---|---|
+| `Engine.exe` (NativeAOT) y `App.exe` separados | **Un solo `AetherWall.exe`**: sin argumentos abre la interfaz; con `--engine` es el motor. Siguen siendo dos procesos, así que cerrar la ventana no detiene los fondos |
+| IPC por named pipe | La interfaz escribe `data\state.json` y el motor vigila ese archivo |
+| Biblioteca en SQLite, almacén por contenido | `data\library.json` con rutas a los archivos originales (no se copian ni se modifican) |
+| Monitores por identificador estable | Por nombre de dispositivo (`\\.\DISPLAY1`), que puede cambiar al reconectar |
+| 12 módulos | 3 proyectos: `AetherWall.Core` (lógica pura, con tests), `AetherWall.Engine` (Win32, composición, vídeo, pausa, bandeja), `AetherWall.App` (WinUI 3) |
+| Fondos web, shaders, descargas, plugins | No incluidos |
+
 ## Principios
 
 1. **El motor es pequeño y siempre está activo; la UI es grande y se abre bajo demanda.** Cerrar la ventana cierra el proceso de UI (≈100+ MB menos). El motor sigue vivo con su icono en la bandeja.

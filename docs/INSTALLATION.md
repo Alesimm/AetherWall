@@ -1,12 +1,21 @@
 # Instalación
 
-> Todavía no hay versiones publicadas. Previsto para el hito M5 (v0.1.0-alpha).
+## Prototipo 0.0.1 (portable)
 
-Diseño previsto:
-- Instalador `AetherWall-Setup.exe` (Velopack). Instalación **por usuario** en `%LOCALAPPDATA%\AetherWall`, **sin permisos de administrador**.
-- Crea accesos directos en el menú Inicio (y en el escritorio si se elige).
-- El inicio automático con Windows es **opcional** (desactivado por defecto) y se activa desde Ajustes. Usa `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
-- Actualizaciones: comprobación opcional; las actualizaciones se descargan firmadas y se aplican al reiniciar.
-- Desinstalación desde "Aplicaciones instaladas" de Windows: elimina los binarios, los accesos directos y la entrada de inicio automático, y pregunta si se conservan la biblioteca y los ajustes.
+No hay instalador todavía. Es un único archivo:
 
-Requisitos: Windows 11 x64 y WebView2 Runtime (incluido en Windows 11). Algunos formatos requieren extensiones de Microsoft Store (HEVC Video Extension para H.265, por ejemplo). AetherWall lo detecta y lo indica.
+1. Descarga `AetherWall.exe` desde la página *Releases* del repositorio.
+2. Guárdalo donde quieras (por ejemplo, `D:\Apps\AetherWall`) y ábrelo.
+3. Windows SmartScreen avisará de que el editor es desconocido, porque el ejecutable **no está firmado**. Pulsa "Más información" → "Ejecutar de todas formas". Puedes comprobar antes el SHA-256 con `Get-FileHash AetherWall.exe` y compararlo con el publicado en la release.
+
+Qué deja en el equipo:
+- `%LOCALAPPDATA%\AetherWall`: tu biblioteca, tus ajustes y los registros.
+- `%TEMP%\.net\AetherWall`: el propio programa desempaquetado (≈220 MB) la primera vez que se abre cada versión.
+- No pide permisos de administrador, no escribe en el registro y no se inicia con Windows.
+
+Para quitarlo: sal desde el icono de la bandeja, borra el `.exe` y esas dos carpetas.
+
+Requisitos: Windows 11 x64 (probado en 26H2). Los vídeos H.265/HEVC necesitan la extensión "HEVC Video Extensions" de Microsoft Store.
+
+## Versión con instalador (prevista, hito M5)
+Instalador por usuario con Velopack, accesos directos, inicio automático opcional, actualizaciones y desinstalación limpia.
