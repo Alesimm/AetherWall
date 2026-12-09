@@ -8,7 +8,39 @@ public enum WallpaperKind
     Video,
 }
 
-public sealed record LibraryItem(string Id, string Path, WallpaperKind Kind, DateTimeOffset AddedUtc);
+/// <summary>When a wallpaper stops playing because nobody can see it.</summary>
+public enum PauseMode
+{
+    /// <summary>Keeps playing whatever is on top.</summary>
+    Never,
+
+    /// <summary>Only when one window fills the whole monitor, taskbar included (games, fullscreen video).</summary>
+    Fullscreen,
+
+    /// <summary>Whenever windows hide the desktop: fullscreen, maximized, or several side by side.</summary>
+    Covered,
+}
+
+/// <summary>How a wallpaper that does not have the monitor's shape is placed on it.</summary>
+public enum FitMode
+{
+    /// <summary>Scaled until it covers the monitor; what does not fit is cropped evenly.</summary>
+    Fill,
+
+    /// <summary>Scaled until it fits completely; black bars fill the rest.</summary>
+    Fit,
+
+    /// <summary>Stretched to the monitor's shape, ignoring proportions.</summary>
+    Stretch,
+
+    /// <summary>Shown at its own size, centred. Never scaled.</summary>
+    Center,
+}
+
+public sealed record LibraryItem(string Id, string Path, WallpaperKind Kind, DateTimeOffset AddedUtc)
+{
+    public bool Favorite { get; init; }
+}
 
 public sealed class LibraryData
 {
@@ -18,22 +50,93 @@ public sealed class LibraryData
 
 /// <summary>
 /// What the engine should be showing. The app writes it, the engine watches it.
-/// Keys of <see cref="Assignments"/> are monitor device names (e.g. \\.\DISPLAY1).
+/// Keys of <see cref="Assignments"/> are stable monitor ids (see MonitorInfo.Id). Files written by 0.0.1
+/// used device names (\\.\DISPLAY1), which Windows may hand to another monitor after a reconnection;
+/// those keys are still understood, see <see cref="TryGetAssignment"/>.
 /// </summary>
 public sealed class AppState
 {
-    public int Schema { get; set; } = 1;
+    public const int CurrentSchema = 2;
+
+    public int Schema { get; set; } = CurrentSchema;
+
     public Dictionary<string, string> Assignments
     {
         get;
         // The JSON reader hands us a case-sensitive dictionary; monitor names must not depend on case.
         set => field = new Dictionary<string, string>(value, StringComparer.OrdinalIgnoreCase);
     } = new(StringComparer.OrdinalIgnoreCase);
+
     public bool Muted { get; set; } = true;
-    public bool PauseOnFullscreen { get; set; } = true;
+
+    public PauseMode Pause { get; set; } = PauseMode.Covered;
+
+    public FitMode Fit { get; set; } = FitMode.Fill;
+
+    /// <summary>Schema 1 only. Read to migrate, never written again.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? PauseOnFullscreen { get; set; }
+
+    /// <summary>The file assigned to a monitor, looked up by its stable id first and by its device name second.</summary>
+    public bool TryGetAssignment(string monitorId, string deviceName, out string path)
+    {
+        if (Assignments.TryGetValue(monitorId, out var byId))
+        {
+            path = byId;
+            return true;
+        }
+
+        if (Assignments.TryGetValue(deviceName, out var byDevice))
+        {
+            path = byDevice;
+            return true;
+        }
+
+        path = string.Empty;
+        return false;
+    }
+
+    /// <summary>Assigns a file to a monitor under its stable id, dropping the old device-name entry if there was one.</summary>
+    public void SetAssignment(string monitorId, string deviceName, string path)
+    {
+        Assignments.Remove(deviceName);
+        Assignments[monitorId] = path;
+    }
+
+    /// <summary>Removes the assignment of a monitor. Returns true when there was one.</summary>
+    public bool ClearAssignment(string monitorId, string deviceName)
+    {
+        var byId = Assignments.Remove(monitorId);
+        var byDevice = Assignments.Remove(deviceName);
+        return byId || byDevice;
+    }
+
+    /// <summary>Brings a file written by an older version up to date. Safe to call on current files.</summary>
+    public AppState Migrate()
+    {
+        if (Schema < 2)
+        {
+            // "Pause with fullscreen apps" off meant never pausing; on now also covers maximized windows.
+            Pause = PauseOnFullscreen == false ? PauseMode.Never : PauseMode.Covered;
+        }
+
+        PauseOnFullscreen = null;
+        Schema = CurrentSchema;
+        return this;
+    }
+}
+
+/// <summary>One thing the engine could not do, in words the app can show as they are.</summary>
+public sealed record EngineProblem(string Monitor, string File, string Message);
+
+/// <summary>What the engine reports back. The engine writes it, the app reads it.</summary>
+public sealed class EngineStatus
+{
+    public List<EngineProblem> Problems { get; set; } = [];
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(AppState))]
 [JsonSerializable(typeof(LibraryData))]
+[JsonSerializable(typeof(EngineStatus))]
 public sealed partial class CoreJsonContext : JsonSerializerContext;

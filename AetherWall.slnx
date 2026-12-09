@@ -8,5 +8,6 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/AetherWall.Core.Tests/AetherWall.Core.Tests.csproj" />
+    <Project Path="tests/AetherWall.Engine.Tests/AetherWall.Engine.Tests.csproj" />
   </Folder>
 </Solution>

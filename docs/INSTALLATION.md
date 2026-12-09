@@ -1,6 +1,6 @@
 # Instalación
 
-## Prototipo 0.0.1 (portable)
+## Prototipo 0.0.2 (portable)
 
 No hay instalador todavía. Es un único archivo:
 
@@ -11,11 +11,12 @@ No hay instalador todavía. Es un único archivo:
 Qué deja en el equipo:
 - `%LOCALAPPDATA%\AetherWall`: tu biblioteca, tus ajustes y los registros.
 - `%TEMP%\.net\AetherWall`: el propio programa desempaquetado (≈220 MB) la primera vez que se abre cada versión.
-- No pide permisos de administrador, no escribe en el registro y no se inicia con Windows.
+- No pide permisos de administrador.
+- Solo si activas **Iniciar con Windows** en la configuración: un valor `AetherWall` en `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. Al desactivar la opción se borra. Es lo único que escribe en el registro.
 
-Para quitarlo: sal desde el icono de la bandeja, borra el `.exe` y esas dos carpetas.
+Para quitarlo: desactiva *Iniciar con Windows* si lo tenías activado, sal desde el icono de la bandeja y borra el `.exe` y esas dos carpetas.
 
 Requisitos: Windows 11 x64 (probado en 26H2). Los vídeos H.265/HEVC necesitan la extensión "HEVC Video Extensions" de Microsoft Store.
 
 ## Versión con instalador (prevista, hito M5)
-Instalador por usuario con Velopack, accesos directos, inicio automático opcional, actualizaciones y desinstalación limpia.
+Instalador por usuario con Velopack, accesos directos, actualizaciones y desinstalación limpia.

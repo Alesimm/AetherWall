@@ -31,12 +31,14 @@ Descarga `AetherWall.exe` desde *Releases*, ábrelo, añade una imagen o un víd
 | | Funcionalidad | Fase |
 |---|---|---|
 | 🖼️ | Imágenes (JPG, PNG, WebP, AVIF, BMP) | ✅ Prototipo |
-| 🎞️ | GIF/WebP animados | MVP |
+| 🎞️ | GIF animados | ✅ Prototipo (WebP animado: MVP) |
 | 🎬 | Vídeos (MP4, WebM, MKV, MOV) con decodificación por GPU | ✅ Prototipo |
 | 🖥️ | Un fondo distinto por monitor, o el mismo en todos | ✅ Prototipo |
-| ⏸️ | Pausa inteligente: pantalla completa, bloqueo, pantalla apagada | ✅ Prototipo (parcial) |
+| ⏸️ | Pausa inteligente: ventanas que tapan el escritorio, pantalla completa, bloqueo, pantalla apagada | ✅ Prototipo |
+| 📐 | Ajuste a la pantalla: rellenar, ajustar, estirar, centrar | ✅ Prototipo |
+| 🚀 | Inicio con Windows (opcional) | ✅ Prototipo |
 | 📚 | Biblioteca básica (añadir, quitar, aplicar) | ✅ Prototipo |
-| ⭐ | Favoritos, colecciones y búsqueda | MVP |
+| ⭐ | Favoritos, filtros y búsqueda | ✅ Prototipo (colecciones: MVP) |
 | ⚡ | Perfiles Eco / Equilibrado / Alto rendimiento | MVP |
 | 🌐 | Fondos web (HTML/CSS/JS/WebGL) en un entorno aislado | MVP |
 | 📦 | Instalador sin permisos de administrador y actualizaciones automáticas | MVP |

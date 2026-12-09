@@ -15,3 +15,6 @@ No hay API pública para dibujar detrás de los iconos. El método WorkerW cambi
 
 ## Resultado de la validación (2026-12-09)
 Funciona en los dos monitores. Hallazgo clave: bajo `Progman` solo se muestra contenido de composición; GDI y `UpdateLayeredWindow` no (detalle en RESEARCH §1). Pendiente de probar: reinicio de Explorer y cambio de monitores en caliente.
+
+## Actualización 0.0.2 (2026-12-09)
+Si Explorer todavía no está listo (inicio de sesión con *Iniciar con Windows*), el motor reintenta cada 2 s durante 2 minutos antes de rendirse. Sin probar en un inicio de sesión real.

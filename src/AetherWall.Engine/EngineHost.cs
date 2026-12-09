@@ -4,7 +4,7 @@ namespace AetherWall.Engine;
 public static class EngineHost
 {
     public const string CommandLineSwitch = "--engine";
-    private const string MutexName = @"Local\AetherWall.Engine.Running";
+    private static readonly string MutexName = @"Local\AetherWall.Engine.Running" + AetherWall.Core.AppPaths.InstanceSuffix;
 
     /// <summary>Runs the engine until it has nothing to show or the user exits. One instance per session.</summary>
     public static int Run()

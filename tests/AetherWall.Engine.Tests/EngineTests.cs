@@ -1,0 +1,431 @@
+using AetherWall.Core;
+using Microsoft.Win32;
+using Windows.Foundation.Collections;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
+using Xunit;
+
+namespace AetherWall.Engine.Tests;
+
+/// <summary>A pixel as the engine stores it: premultiplied BGRA.</summary>
+internal readonly record struct Bgra(byte B, byte G, byte R, byte A)
+{
+    public static readonly Bgra Red = new(0, 0, 255, 255);
+    public static readonly Bgra Green = new(0, 255, 0, 255);
+    public static readonly Bgra Blue = new(255, 0, 0, 255);
+    public static readonly Bgra White = new(255, 255, 255, 255);
+    public static readonly Bgra Clear = new(0, 0, 0, 0);
+
+    public static Bgra At(byte[] pixels, int width, int x, int y)
+    {
+        var i = ((y * width) + x) * 4;
+        return new Bgra(pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]);
+    }
+
+    /// <summary>Same colour within what a lossy codec or a resampling filter may change.</summary>
+    public bool IsNear(Bgra other, int tolerance = 40) =>
+        Math.Abs(B - other.B) <= tolerance && Math.Abs(G - other.G) <= tolerance
+        && Math.Abs(R - other.R) <= tolerance && Math.Abs(A - other.A) <= tolerance;
+}
+
+/// <summary>Builds small image files with Windows' own encoders, so the tests carry no binary fixtures.</summary>
+internal static class Fixtures
+{
+    public static byte[] Solid(int width, int height, Func<int, int, Bgra> colour)
+    {
+        var pixels = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var c = colour(x, y);
+                var i = ((y * width) + x) * 4;
+                (pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]) = (c.B, c.G, c.R, c.A);
+            }
+        }
+
+        return pixels;
+    }
+
+    public static async Task WriteAsync(string path, Guid encoderId, int width, int height, byte[] pixels, ushort? exifOrientation = null)
+    {
+        using var stream = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(encoderId, stream);
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)width, (uint)height, 96, 96, pixels);
+        if (exifOrientation is { } orientation)
+        {
+            await encoder.BitmapProperties.SetPropertiesAsync(new BitmapPropertySet
+            {
+                ["System.Photo.Orientation"] = new BitmapTypedValue(orientation, Windows.Foundation.PropertyType.UInt16),
+            });
+        }
+
+        await encoder.FlushAsync();
+        await SaveAsync(stream, path);
+    }
+
+    /// <summary>Writes a GIF. Each frame is a patch: its own size, position, delay (1/100 s) and disposal rule.</summary>
+    public static async Task WriteGifAsync(string path, params (int Left, int Top, int Width, int Height, Bgra Colour, ushort Delay, byte Disposal)[] frames)
+    {
+        using var stream = new InMemoryRandomAccessStream();
+        var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.GifEncoderId, stream);
+        for (var i = 0; i < frames.Length; i++)
+        {
+            var f = frames[i];
+            if (i > 0)
+            {
+                await encoder.GoToNextFrameAsync();
+            }
+
+            encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, (uint)f.Width, (uint)f.Height, 96, 96,
+                Solid(f.Width, f.Height, (_, _) => f.Colour));
+            await encoder.BitmapProperties.SetPropertiesAsync(new BitmapPropertySet
+            {
+                ["/imgdesc/Left"] = new BitmapTypedValue((ushort)f.Left, Windows.Foundation.PropertyType.UInt16),
+                ["/imgdesc/Top"] = new BitmapTypedValue((ushort)f.Top, Windows.Foundation.PropertyType.UInt16),
+                ["/grctlext/Delay"] = new BitmapTypedValue(f.Delay, Windows.Foundation.PropertyType.UInt16),
+                ["/grctlext/Disposal"] = new BitmapTypedValue(f.Disposal, Windows.Foundation.PropertyType.UInt8),
+            });
+        }
+
+        await encoder.FlushAsync();
+        await SaveAsync(stream, path);
+    }
+
+    private static async Task SaveAsync(InMemoryRandomAccessStream stream, string path)
+    {
+        stream.Seek(0);
+        var bytes = new byte[stream.Size];
+        using var reader = new DataReader(stream);
+        await reader.LoadAsync((uint)stream.Size);
+        reader.ReadBytes(bytes);
+        await File.WriteAllBytesAsync(path, bytes);
+    }
+}
+
+public abstract class TempFolderTests : IDisposable
+{
+    protected string Dir { get; } = Path.Combine(Path.GetTempPath(), "aetherwall-engine-tests-" + Guid.NewGuid().ToString("N"));
+
+    protected TempFolderTests() => Directory.CreateDirectory(Dir);
+
+    public void Dispose()
+    {
+        Directory.Delete(Dir, recursive: true);
+        GC.SuppressFinalize(this);
+    }
+}
+
+public sealed class StillImageTests : TempFolderTests
+{
+    /// <summary>400x200: left half red, right half blue.</summary>
+    private async Task<string> TwoHalvesAsync()
+    {
+        var path = Path.Combine(Dir, "halves.png");
+        await Fixtures.WriteAsync(path, BitmapEncoder.PngEncoderId, 400, 200, Fixtures.Solid(400, 200, (x, _) => x < 200 ? Bgra.Red : Bgra.Blue));
+        return path;
+    }
+
+    [Fact]
+    public async Task Fill_covers_the_target_and_crops_the_sides()
+    {
+        var pixels = await StillImage.DecodeAsync(await TwoHalvesAsync(), 100, 100, FitMode.Fill);
+
+        Assert.Equal(100 * 100 * 4, pixels.Length);
+        Assert.Equal(Bgra.Red, Bgra.At(pixels, 100, 10, 50));
+        Assert.Equal(Bgra.Blue, Bgra.At(pixels, 100, 90, 50));
+        Assert.Equal(Bgra.Red, Bgra.At(pixels, 100, 10, 0));
+        Assert.Equal(Bgra.Blue, Bgra.At(pixels, 100, 90, 99));
+    }
+
+    [Fact]
+    public async Task Fit_shows_everything_between_transparent_bars()
+    {
+        var pixels = await StillImage.DecodeAsync(await TwoHalvesAsync(), 100, 100, FitMode.Fit);
+
+        Assert.Equal(Bgra.Clear, Bgra.At(pixels, 100, 50, 10));  // bar above
+        Assert.Equal(Bgra.Clear, Bgra.At(pixels, 100, 50, 90));  // bar below
+        Assert.Equal(Bgra.Red, Bgra.At(pixels, 100, 5, 50));     // the picture is 100x50, rows 25..74
+        Assert.Equal(Bgra.Blue, Bgra.At(pixels, 100, 95, 50));
+        Assert.Equal(Bgra.Red, Bgra.At(pixels, 100, 5, 26));
+        Assert.Equal(Bgra.Blue, Bgra.At(pixels, 100, 95, 73));
+    }
+
+    [Fact]
+    public async Task Stretch_uses_the_whole_target()
+    {
+        var pixels = await StillImage.DecodeAsync(await TwoHalvesAsync(), 100, 100, FitMode.Stretch);
+
+        Assert.Equal(Bgra.Red, Bgra.At(pixels, 100, 10, 2));
+        Assert.Equal(Bgra.Blue, Bgra.At(pixels, 100, 90, 97));
+    }
+
+    [Fact]
+    public async Task Center_keeps_the_original_size()
+    {
+        var path = await TwoHalvesAsync();
+
+        // Smaller than the target: surrounded by transparent pixels.
+        var small = await StillImage.DecodeAsync(path, 600, 400, FitMode.Center);
+        Assert.Equal(Bgra.Clear, Bgra.At(small, 600, 99, 200));
+        Assert.Equal(Bgra.Red, Bgra.At(small, 600, 100, 100));
+        Assert.Equal(Bgra.Blue, Bgra.At(small, 600, 499, 299));
+        Assert.Equal(Bgra.Clear, Bgra.At(small, 600, 500, 200));
+        Assert.Equal(Bgra.Clear, Bgra.At(small, 600, 300, 99));
+
+        // Larger than the target: the middle of the picture, unscaled, so the red/blue edge stays in the middle.
+        var large = await StillImage.DecodeAsync(path, 100, 100, FitMode.Center);
+        Assert.Equal(Bgra.Red, Bgra.At(large, 100, 49, 50));
+        Assert.Equal(Bgra.Blue, Bgra.At(large, 100, 50, 50));
+    }
+
+    [Fact]
+    public async Task Enlarging_a_small_picture_fills_the_target()
+    {
+        var path = Path.Combine(Dir, "tiny.png");
+        await Fixtures.WriteAsync(path, BitmapEncoder.PngEncoderId, 4, 2, Fixtures.Solid(4, 2, (x, _) => x < 2 ? Bgra.Green : Bgra.White));
+
+        var pixels = await StillImage.DecodeAsync(path, 200, 100, FitMode.Fill);
+        Assert.True(Bgra.At(pixels, 200, 20, 50).IsNear(Bgra.Green));
+        Assert.True(Bgra.At(pixels, 200, 180, 50).IsNear(Bgra.White));
+    }
+
+    [Theory]
+    [InlineData(FitMode.Fill, 30, 60)]   // same shape as the rotated picture
+    [InlineData(FitMode.Fill, 90, 180)]  // enlarged
+    [InlineData(FitMode.Stretch, 60, 60)]
+    public async Task Photos_taken_sideways_are_turned_upright(FitMode fit, int width, int height)
+    {
+        // Stored 60x30 with "rotate 90 degrees clockwise to view": the user sees 30x60.
+        // Stored left half red, right half blue => seen: top half red, bottom half blue.
+        var path = Path.Combine(Dir, "sideways.jpg");
+        await Fixtures.WriteAsync(path, BitmapEncoder.JpegEncoderId, 60, 30,
+            Fixtures.Solid(60, 30, (x, _) => x < 30 ? Bgra.Red : Bgra.Blue), exifOrientation: 6);
+
+        var pixels = await StillImage.DecodeAsync(path, width, height, fit);
+
+        Assert.Equal(width * height * 4, pixels.Length);
+        Assert.True(Bgra.At(pixels, width, width / 2, height / 6).IsNear(Bgra.Red), "top should be red");
+        Assert.True(Bgra.At(pixels, width, width / 2, height * 5 / 6).IsNear(Bgra.Blue), "bottom should be blue");
+        Assert.True(Bgra.At(pixels, width, 2, height / 6).IsNear(Bgra.Red), "top-left should be red");
+        Assert.True(Bgra.At(pixels, width, width - 3, height * 5 / 6).IsNear(Bgra.Blue), "bottom-right should be blue");
+    }
+
+    [Fact]
+    public async Task A_file_that_is_not_an_image_fails_instead_of_showing_garbage()
+    {
+        var path = Path.Combine(Dir, "fake.png");
+        await File.WriteAllTextAsync(path, "this is not a picture", TestContext.Current.CancellationToken);
+        await Assert.ThrowsAnyAsync<Exception>(() => StillImage.DecodeAsync(path, 10, 10, FitMode.Fill));
+    }
+}
+
+public sealed class AnimatedImageTests : TempFolderTests
+{
+    private static async Task<(AnimatedImage? Animation, IDisposable Keep)> OpenAsync(string path)
+    {
+        var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var decoder = await BitmapDecoder.CreateAsync(file.AsRandomAccessStream());
+        return (await AnimatedImage.TryCreateAsync(decoder), file);
+    }
+
+    [Fact]
+    public async Task Frames_are_patches_drawn_over_the_previous_ones()
+    {
+        // 8x8 red; then a 4x4 green patch in the middle that must be erased afterwards; then a 2x2 blue corner.
+        var path = Path.Combine(Dir, "patches.gif");
+        await Fixtures.WriteGifAsync(path,
+            (0, 0, 8, 8, Bgra.Red, 5, 1),
+            (2, 2, 4, 4, Bgra.Green, 20, 2),
+            (0, 0, 2, 2, Bgra.Blue, 0, 0));
+
+        var (animation, keep) = await OpenAsync(path);
+        using (keep)
+        {
+            Assert.NotNull(animation);
+            Assert.Equal((8, 8, 3), (animation.Width, animation.Height, animation.FrameCount));
+
+            Assert.Equal(TimeSpan.FromMilliseconds(50), await animation.RenderNextAsync());
+            Assert.Equal(Bgra.Red, Bgra.At(animation.Canvas, 8, 0, 0));
+            Assert.Equal(Bgra.Red, Bgra.At(animation.Canvas, 8, 4, 4));
+
+            Assert.Equal(TimeSpan.FromMilliseconds(200), await animation.RenderNextAsync());
+            Assert.Equal(Bgra.Green, Bgra.At(animation.Canvas, 8, 2, 2));
+            Assert.Equal(Bgra.Green, Bgra.At(animation.Canvas, 8, 5, 5));
+            Assert.Equal(Bgra.Red, Bgra.At(animation.Canvas, 8, 1, 1));   // outside the patch: untouched
+            Assert.Equal(Bgra.Red, Bgra.At(animation.Canvas, 8, 6, 6));
+
+            // No delay stored: plays at the 10 fps browsers use.
+            Assert.Equal(TimeSpan.FromMilliseconds(100), await animation.RenderNextAsync());
+            Assert.Equal(Bgra.Blue, Bgra.At(animation.Canvas, 8, 0, 0));
+            Assert.Equal(Bgra.Blue, Bgra.At(animation.Canvas, 8, 1, 1));
+            Assert.Equal(Bgra.Clear, Bgra.At(animation.Canvas, 8, 2, 2)); // the green patch asked to be erased
+            Assert.Equal(Bgra.Clear, Bgra.At(animation.Canvas, 8, 5, 5));
+            Assert.Equal(Bgra.Red, Bgra.At(animation.Canvas, 8, 7, 7));
+
+            // The loop starts again from an empty picture.
+            Assert.Equal(0, animation.NextIndex);
+            await animation.RenderNextAsync();
+            Assert.Equal(Bgra.Red, Bgra.At(animation.Canvas, 8, 0, 0));
+            Assert.Equal(Bgra.Red, Bgra.At(animation.Canvas, 8, 4, 4));
+        }
+    }
+
+    [Fact]
+    public async Task A_frame_can_ask_to_be_undone()
+    {
+        // Disposal 3 = "put back what was there before me".
+        var path = Path.Combine(Dir, "undo.gif");
+        await Fixtures.WriteGifAsync(path,
+            (0, 0, 6, 6, Bgra.Red, 10, 1),
+            (1, 1, 3, 3, Bgra.Green, 10, 3),
+            (4, 4, 2, 2, Bgra.Blue, 10, 1));
+
+        var (animation, keep) = await OpenAsync(path);
+        using (keep)
+        {
+            Assert.NotNull(animation);
+            await animation.RenderNextAsync();
+            await animation.RenderNextAsync();
+            Assert.Equal(Bgra.Green, Bgra.At(animation.Canvas, 6, 2, 2));
+
+            await animation.RenderNextAsync();
+            Assert.Equal(Bgra.Red, Bgra.At(animation.Canvas, 6, 2, 2)); // green undone
+            Assert.Equal(Bgra.Blue, Bgra.At(animation.Canvas, 6, 5, 5));
+        }
+    }
+
+    [Fact]
+    public async Task A_gif_with_a_single_frame_is_a_still()
+    {
+        var path = Path.Combine(Dir, "single.gif");
+        await Fixtures.WriteGifAsync(path, (0, 0, 8, 8, Bgra.Red, 10, 0));
+
+        var (animation, keep) = await OpenAsync(path);
+        using (keep)
+        {
+            Assert.Null(animation);
+        }
+    }
+
+    [Fact]
+    public async Task Other_formats_are_never_treated_as_animations()
+    {
+        var path = Path.Combine(Dir, "plain.png");
+        await Fixtures.WriteAsync(path, BitmapEncoder.PngEncoderId, 8, 8, Fixtures.Solid(8, 8, (_, _) => Bgra.Red));
+
+        var (animation, keep) = await OpenAsync(path);
+        using (keep)
+        {
+            Assert.Null(animation);
+        }
+    }
+}
+
+public sealed class AutostartTests : IDisposable
+{
+    private const string Exe = @"C:\Apps\AetherWall\AetherWall.exe";
+    private readonly string _root = @"Software\AetherWall.Tests\" + Guid.NewGuid().ToString("N");
+    private readonly Autostart _autostart;
+
+    // A scratch key: the tests never touch the real "start with Windows" list.
+    public AutostartTests() => _autostart = new Autostart(_root + @"\Run", _root + @"\Approved", "AetherWall");
+
+    public void Dispose()
+    {
+        Registry.CurrentUser.DeleteSubKeyTree(_root, throwOnMissingSubKey: false);
+        using var parent = Registry.CurrentUser.OpenSubKey(@"Software\AetherWall.Tests", writable: true);
+        if (parent is { SubKeyCount: 0, ValueCount: 0 })
+        {
+            Registry.CurrentUser.DeleteSubKey(@"Software\AetherWall.Tests", throwOnMissingSubKey: false);
+        }
+    }
+
+    private string? RunValue()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(_root + @"\Run");
+        return key?.GetValue("AetherWall") as string;
+    }
+
+    [Fact]
+    public void Is_off_until_enabled()
+    {
+        Assert.False(_autostart.IsEnabled());
+        Assert.False(_autostart.RepairPath(Exe));
+        _autostart.Disable(); // turning off what is already off is fine
+    }
+
+    [Fact]
+    public void Enabling_starts_the_engine_not_the_window()
+    {
+        _autostart.Enable(Exe);
+
+        Assert.True(_autostart.IsEnabled());
+        Assert.Equal("\"" + Exe + "\" --engine", RunValue());
+    }
+
+    [Fact]
+    public void Disabling_removes_the_entry()
+    {
+        _autostart.Enable(Exe);
+        _autostart.Disable();
+
+        Assert.False(_autostart.IsEnabled());
+        Assert.Null(RunValue());
+    }
+
+    [Fact]
+    public void Respects_task_manager_and_enabling_again_overrides_it()
+    {
+        _autostart.Enable(Exe);
+        using (var approved = Registry.CurrentUser.CreateSubKey(_root + @"\Approved"))
+        {
+            // What Task Manager writes when the user disables a startup app there.
+            approved.SetValue("AetherWall", new byte[] { 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
+        }
+
+        Assert.False(_autostart.IsEnabled());
+
+        _autostart.Enable(Exe);
+        Assert.True(_autostart.IsEnabled());
+    }
+
+    [Fact]
+    public void A_moved_portable_exe_is_followed()
+    {
+        _autostart.Enable(@"C:\Old\AetherWall.exe");
+
+        Assert.True(_autostart.RepairPath(Exe));
+        Assert.Equal(Autostart.CommandFor(Exe), RunValue());
+        Assert.False(_autostart.RepairPath(Exe)); // already right
+        Assert.True(_autostart.IsEnabled());
+    }
+}
+
+public sealed class MonitorTests
+{
+    [Fact]
+    public void Every_monitor_has_a_unique_id_and_a_work_area_inside_it()
+    {
+        var monitors = Monitors.Enumerate();
+        Assert.SkipWhen(monitors.Count == 0, "No display attached to this session.");
+
+        Assert.Single(monitors, m => m.IsPrimary);
+        Assert.True(monitors[0].IsPrimary);
+        Assert.Equal(monitors.Count, monitors.Select(m => m.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(monitors, m =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(m.Id));
+            Assert.False(m.Bounds.IsEmpty);
+            Assert.True(m.Bounds.Contains(m.WorkArea));
+        });
+    }
+
+    [Fact]
+    public void Ids_do_not_change_between_two_enumerations()
+    {
+        var first = Monitors.Enumerate().ToDictionary(m => m.DeviceName, m => m.Id);
+        var second = Monitors.Enumerate().ToDictionary(m => m.DeviceName, m => m.Id);
+        Assert.Equal(first, second);
+    }
+}

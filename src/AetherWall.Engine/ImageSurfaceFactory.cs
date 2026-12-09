@@ -25,11 +25,23 @@ internal sealed unsafe class ImageSurfaceFactory(Compositor compositor) : IDispo
     /// <summary>Creates a surface of exactly width x height and fills it with premultiplied BGRA pixels.</summary>
     public CompositionDrawingSurface CreateSurface(byte[] bgraPixels, int width, int height)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(bgraPixels.Length, width * height * 4);
-        EnsureDevice();
+        var surface = CreateSurface(width, height);
+        Upload(surface, bgraPixels, width, height);
+        return surface;
+    }
 
-        var surface = _graphicsDevice!.CreateDrawingSurface(new Windows.Foundation.Size(width, height),
+    /// <summary>Creates an empty (transparent) surface of exactly width x height.</summary>
+    public CompositionDrawingSurface CreateSurface(int width, int height)
+    {
+        EnsureDevice();
+        return _graphicsDevice!.CreateDrawingSurface(new Windows.Foundation.Size(width, height),
             DirectXPixelFormat.B8G8R8A8UIntNormalized, DirectXAlphaMode.Premultiplied);
+    }
+
+    /// <summary>Replaces the whole content of a surface with premultiplied BGRA pixels. Engine thread only.</summary>
+    public void Upload(CompositionDrawingSurface surface, byte[] bgraPixels, int width, int height)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(bgraPixels.Length, width * height * 4);
 
         var surfacePtr = WinRT.MarshalInspectable<CompositionDrawingSurface>.FromManaged(surface);
         try
@@ -70,8 +82,6 @@ internal sealed unsafe class ImageSurfaceFactory(Compositor compositor) : IDispo
         {
             Marshal.Release(surfacePtr);
         }
-
-        return surface;
     }
 
     /// <summary>Drops the device so the next surface is created on a fresh one.</summary>

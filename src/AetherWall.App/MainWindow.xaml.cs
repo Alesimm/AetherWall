@@ -23,7 +23,24 @@ public sealed partial class MainWindow : Window
 {
     public const string WindowTitle = "AetherWall";
 
+    private static readonly Choice<PauseMode>[] PauseChoices =
+    [
+        new("Cuando las ventanas tapan el escritorio", PauseMode.Covered),
+        new("Solo a pantalla completa (juegos, vídeos)", PauseMode.Fullscreen),
+        new("Nunca", PauseMode.Never),
+    ];
+
+    private static readonly Choice<FitMode>[] FitChoices =
+    [
+        new("Rellenar (recorta lo que sobra)", FitMode.Fill),
+        new("Ajustar (completo, con bandas)", FitMode.Fit),
+        new("Estirar", FitMode.Stretch),
+        new("Centrar (tamaño original)", FitMode.Center),
+    ];
+
+    private readonly List<WallpaperItem> _all = [];
     private readonly ObservableCollection<WallpaperItem> _items = [];
+    private readonly JsonStore<EngineStatus> _statusStore = Stores.Status();
     private readonly Library _library = new(Stores.Library());
     private readonly JsonStore<AppState> _stateStore = Stores.State();
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -42,7 +59,7 @@ public sealed partial class MainWindow : Window
 
         _state = _stateStore.Load();
         Gallery.ItemsSource = _items;
-        VersionText.Text = "Prototipo " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.1");
+        VersionText.Text = "Prototipo " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.2");
 
         var targets = new List<TargetOption>();
         if (_monitors.Count > 1)
@@ -51,13 +68,17 @@ public sealed partial class MainWindow : Window
         }
 
         targets.AddRange(_monitors.Select(m => new TargetOption(
-            $"Pantalla {m.ShortName} · {m.Bounds.Width}×{m.Bounds.Height}{(m.IsPrimary ? " · principal" : string.Empty)}", m.DeviceName)));
+            $"Pantalla {m.ShortName} · {m.Bounds.Width}×{m.Bounds.Height}{(m.IsPrimary ? " · principal" : string.Empty)}", m)));
         TargetBox.ItemsSource = targets;
         TargetBox.SelectedIndex = 0;
 
         _loadingOptions = true;
         SoundSwitch.IsOn = !_state.Muted;
-        FullscreenSwitch.IsOn = _state.PauseOnFullscreen;
+        PauseBox.ItemsSource = PauseChoices;
+        PauseBox.SelectedItem = PauseChoices.First(c => c.Value == _state.Pause);
+        FitBox.ItemsSource = FitChoices;
+        FitBox.SelectedItem = FitChoices.First(c => c.Value == _state.Fit);
+        AutostartSwitch.IsOn = ReadAutostart();
         _loadingOptions = false;
 
         foreach (var item in _library.Items)
@@ -78,8 +99,8 @@ public sealed partial class MainWindow : Window
         Closed += (_, _) => _statusTimer.Stop();
     }
 
-    private IEnumerable<string> SelectedDevices =>
-        TargetBox.SelectedItem is TargetOption { Device: { } device } ? [device] : _monitors.Select(m => m.DeviceName);
+    private IEnumerable<MonitorInfo> SelectedMonitors =>
+        TargetBox.SelectedItem is TargetOption { Monitor: { } monitor } ? [monitor] : _monitors;
 
     // ---- window ---------------------------------------------------------------------------
 
@@ -119,7 +140,7 @@ public sealed partial class MainWindow : Window
     private void AddCard(LibraryItem item)
     {
         var card = new WallpaperItem(item);
-        _items.Add(card);
+        _all.Add(card);
         _ = LoadThumbnailAsync(card);
     }
 
@@ -262,9 +283,9 @@ public sealed partial class MainWindow : Window
 
         Notice.IsOpen = false;
         _state = _stateStore.Load();
-        foreach (var device in SelectedDevices)
+        foreach (var monitor in SelectedMonitors)
         {
-            _state.Assignments[device] = item.Path;
+            _state.SetAssignment(monitor.Id, monitor.DeviceName, item.Path);
         }
 
         _stateStore.Save(_state);
@@ -275,9 +296,9 @@ public sealed partial class MainWindow : Window
     private void OnClearClick(object sender, RoutedEventArgs e)
     {
         _state = _stateStore.Load();
-        foreach (var device in SelectedDevices)
+        foreach (var monitor in SelectedMonitors)
         {
-            _state.Assignments.Remove(device);
+            _state.ClearAssignment(monitor.Id, monitor.DeviceName);
         }
 
         _stateStore.Save(_state); // the engine notices and stops by itself when nothing is left
@@ -293,8 +314,62 @@ public sealed partial class MainWindow : Window
 
         _state = _stateStore.Load();
         _state.Muted = !SoundSwitch.IsOn;
-        _state.PauseOnFullscreen = FullscreenSwitch.IsOn;
-        _stateStore.Save(_state);
+        _state.Pause = (PauseBox.SelectedItem as Choice<PauseMode>)?.Value ?? _state.Pause;
+        _state.Fit = (FitBox.SelectedItem as Choice<FitMode>)?.Value ?? _state.Fit;
+        _stateStore.Save(_state); // the engine is watching this file: it applies the change by itself
+    }
+
+    private void OnOptionSelected(object sender, SelectionChangedEventArgs e) => OnOptionToggled(sender, e);
+
+    // ---- start with Windows ---------------------------------------------------------------
+
+    private static bool ReadAutostart()
+    {
+        try
+        {
+            // The portable .exe may have been moved since the option was turned on.
+            if (Environment.ProcessPath is { } exe && Autostart.Default.RepairPath(exe))
+            {
+                Log.Info("Autostart entry pointed to an old location; updated");
+            }
+
+            return Autostart.Default.IsEnabled();
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            Log.Error("Cannot read the autostart setting", ex);
+            return false;
+        }
+    }
+
+    private void OnAutostartToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loadingOptions || Environment.ProcessPath is not { } exe)
+        {
+            return;
+        }
+
+        try
+        {
+            if (AutostartSwitch.IsOn)
+            {
+                Autostart.Default.Enable(exe);
+            }
+            else
+            {
+                Autostart.Default.Disable();
+            }
+
+            Log.Info($"Start with Windows: {(AutostartSwitch.IsOn ? "on" : "off")}");
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            Log.Error("Cannot change the autostart setting", ex);
+            ShowNotice("No se pudo cambiar el inicio con Windows.");
+            _loadingOptions = true;
+            AutostartSwitch.IsOn = !AutostartSwitch.IsOn;
+            _loadingOptions = false;
+        }
     }
 
     private static void EnsureEngine()
@@ -321,6 +396,7 @@ public sealed partial class MainWindow : Window
         if (sender is FrameworkElement { DataContext: WallpaperItem item } element)
         {
             _menuItem = item;
+            MenuFavoriteItem.Text = item.FavoriteTip;
             ItemMenu.ShowAt(element, new FlyoutShowOptions { Position = e.GetPosition(element) });
             e.Handled = true;
         }
@@ -351,7 +427,7 @@ public sealed partial class MainWindow : Window
 
         // Only the library entry goes away: the file itself is never touched.
         _library.Remove(item.Id);
-        _items.Remove(item);
+        _all.Remove(item);
 
         _state = _stateStore.Load();
         var devices = _state.Assignments.Where(a => SamePath(a.Value, item.Path)).Select(a => a.Key).ToList();
@@ -364,6 +440,51 @@ public sealed partial class MainWindow : Window
         RefreshView();
     }
 
+    private void OnMenuFavoriteClick(object sender, RoutedEventArgs e)
+    {
+        if (_menuItem is { } item)
+        {
+            ToggleFavorite(item);
+        }
+    }
+
+    private void OnFavoriteClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { DataContext: WallpaperItem item })
+        {
+            ToggleFavorite(item);
+        }
+    }
+
+    private void ToggleFavorite(WallpaperItem item)
+    {
+        if (_library.SetFavorite(item.Id, !item.IsFavorite) is { } updated)
+        {
+            item.IsFavorite = updated.Favorite;
+            RefreshView();
+        }
+    }
+
+    // ---- search and filters ---------------------------------------------------------------
+
+    private void OnSearchChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => RefreshView();
+
+    private void OnFilterChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) => RefreshView();
+
+    private bool Matches(WallpaperItem item)
+    {
+        var filter = FilterBar.SelectedItem?.Tag as string;
+        var inFilter = filter switch
+        {
+            "favorites" => item.IsFavorite,
+            "images" => item.Kind == WallpaperKind.Image,
+            "videos" => item.Kind == WallpaperKind.Video,
+            _ => true,
+        };
+        var query = SearchBox.Text.Trim();
+        return inFilter && (query.Length == 0 || item.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+    }
+
     private void OnOpenLogsClick(object sender, RoutedEventArgs e)
     {
         Directory.CreateDirectory(AppPaths.LogsDir);
@@ -374,18 +495,40 @@ public sealed partial class MainWindow : Window
 
     private void RefreshView()
     {
-        foreach (var item in _items)
+        foreach (var item in _all)
         {
             item.IsActive = _state.Assignments.Values.Any(p => SamePath(p, item.Path));
         }
 
-        EmptyState.Visibility = _items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Gallery.Visibility = _items.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        SubtitleText.Text = _items.Count switch
+        // Make the visible cards match the search and the filter, touching only what changed.
+        var visible = _all.Where(Matches).ToList();
+        for (var i = _items.Count - 1; i >= 0; i--)
         {
-            0 => "Añade tus primeros fondos",
-            1 => "1 fondo · haz clic para aplicarlo",
-            _ => $"{_items.Count} fondos · haz clic en uno para aplicarlo",
+            if (!visible.Contains(_items[i]))
+            {
+                _items.RemoveAt(i);
+            }
+        }
+
+        for (var i = 0; i < visible.Count; i++)
+        {
+            if (i >= _items.Count || !ReferenceEquals(_items[i], visible[i]))
+            {
+                _items.Insert(i, visible[i]);
+            }
+        }
+
+        var (libraryEmpty, nothingFound) = (_all.Count == 0, _all.Count > 0 && visible.Count == 0);
+        EmptyState.Visibility = libraryEmpty ? Visibility.Visible : Visibility.Collapsed;
+        NoResults.Visibility = nothingFound ? Visibility.Visible : Visibility.Collapsed;
+        Gallery.Visibility = libraryEmpty || nothingFound ? Visibility.Collapsed : Visibility.Visible;
+        FilterRow.Visibility = libraryEmpty ? Visibility.Collapsed : Visibility.Visible;
+        SubtitleText.Text = (_all.Count, visible.Count) switch
+        {
+            (0, _) => "Añade tus primeros fondos",
+            (1, 1) => "1 fondo · haz clic para aplicarlo",
+            var (total, shown) when total == shown => $"{total} fondos · haz clic en uno para aplicarlo",
+            var (total, shown) => $"{shown} de {total} fondos",
         };
         RefreshStatus();
     }
@@ -393,7 +536,7 @@ public sealed partial class MainWindow : Window
     private void RefreshStatus()
     {
         var running = EngineHost.IsRunning();
-        var active = _state.Assignments.Count(a => _monitors.Any(m => string.Equals(m.DeviceName, a.Key, StringComparison.OrdinalIgnoreCase)));
+        var active = _monitors.Count(m => _state.TryGetAssignment(m.Id, m.DeviceName, out _));
         StatusDot.Fill = new SolidColorBrush(running ? ColorHelper.FromArgb(255, 74, 222, 128) : ColorHelper.FromArgb(255, 120, 120, 120));
         StatusText.Text = (running, active) switch
         {
@@ -403,6 +546,20 @@ public sealed partial class MainWindow : Window
             (false, > 0) => "Motor detenido · haz clic en un fondo para volver a activarlo",
             _ => "Sin fondo activo · se muestra el fondo normal de Windows",
         };
+
+        // What the engine could not show (missing codec, damaged or missing file).
+        // Only problems about a file that is still assigned: older ones are no longer true.
+        var problems = _statusStore.Load().Problems.Where(p => _state.Assignments.Values.Any(a => SamePath(a, p.File))).ToList();
+        var message = string.Join(Environment.NewLine, problems.Select(p => _monitors.Count > 1 ? $"Pantalla {p.Monitor}: {p.Message}" : p.Message));
+        if (message.Length == 0)
+        {
+            EngineNotice.IsOpen = false;
+        }
+        else if (!EngineNotice.IsOpen || EngineNotice.Message != message)
+        {
+            EngineNotice.Message = message;
+            EngineNotice.IsOpen = true;
+        }
     }
 
     private void ShowNotice(string message)
