@@ -4,7 +4,7 @@ using System.Text.Json.Serialization.Metadata;
 namespace AetherWall.Core;
 
 /// <summary>Small JSON file store: tolerant reads, atomic writes (temp file + rename).</summary>
-public sealed class JsonStore<T>(string path, JsonTypeInfo<T> typeInfo) where T : class, new()
+public sealed class JsonStore<T>(string path, JsonTypeInfo<T> typeInfo, Func<T, T>? afterLoad = null) where T : class, new()
 {
     public string Path { get; } = path;
 
@@ -21,7 +21,8 @@ public sealed class JsonStore<T>(string path, JsonTypeInfo<T> typeInfo) where T 
                 }
 
                 using var stream = new FileStream(Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                return JsonSerializer.Deserialize(stream, typeInfo) ?? new T();
+                var value = JsonSerializer.Deserialize(stream, typeInfo) ?? new T();
+                return afterLoad is null ? value : afterLoad(value);
             }
             catch (JsonException)
             {
@@ -67,8 +68,11 @@ public sealed class JsonStore<T>(string path, JsonTypeInfo<T> typeInfo) where T 
 public static class Stores
 {
     public static JsonStore<AppState> State(string? path = null) =>
-        new(path ?? AppPaths.StateFile, CoreJsonContext.Default.AppState);
+        new(path ?? AppPaths.StateFile, CoreJsonContext.Default.AppState, static state => state.Migrate());
 
     public static JsonStore<LibraryData> Library(string? path = null) =>
         new(path ?? AppPaths.LibraryFile, CoreJsonContext.Default.LibraryData);
+
+    public static JsonStore<EngineStatus> Status(string? path = null) =>
+        new(path ?? AppPaths.StatusFile, CoreJsonContext.Default.EngineStatus);
 }

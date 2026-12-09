@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using AetherWall.Core;
+using AetherWall.Engine;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media;
 
@@ -18,7 +19,12 @@ public sealed partial class WallpaperItem(LibraryItem item) : INotifyPropertyCha
 
     public string Name { get; } = System.IO.Path.GetFileNameWithoutExtension(item.Path);
 
-    public Visibility VideoBadgeVisibility => Kind == WallpaperKind.Video ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>Small label on the card for wallpapers that move; empty for stills.</summary>
+    public string Badge { get; } = item.Kind == WallpaperKind.Video
+        ? "VÍDEO"
+        : System.IO.Path.GetExtension(item.Path).Equals(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF" : string.Empty;
+
+    public Visibility BadgeVisibility => Badge.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     public ImageSource? Thumbnail
     {
@@ -45,12 +51,41 @@ public sealed partial class WallpaperItem(LibraryItem item) : INotifyPropertyCha
 
     public Visibility ActiveVisibility => IsActive ? Visibility.Visible : Visibility.Collapsed;
 
+    public bool IsFavorite
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FavoriteGlyph)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FavoriteOpacity)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(FavoriteTip)));
+            }
+        }
+    } = item.Favorite;
+
+    /// <summary>Filled star when favourite, outline otherwise (Segoe Fluent Icons).</summary>
+    public string FavoriteGlyph => IsFavorite ? "" : "";
+
+    public double FavoriteOpacity => IsFavorite ? 1.0 : 0.55;
+
+    public string FavoriteTip => IsFavorite ? "Quitar de favoritos" : "Añadir a favoritos";
+
     /// <summary>What screen readers announce for the card.</summary>
-    public override string ToString() => Kind == WallpaperKind.Video ? $"{Name}, vídeo" : $"{Name}, imagen";
+    public override string ToString() =>
+        (Kind == WallpaperKind.Video ? $"{Name}, vídeo" : $"{Name}, imagen") + (IsFavorite ? ", favorito" : string.Empty);
 }
 
-/// <summary>An entry of the "where to apply" selector. Device is null for "all screens".</summary>
-public sealed record TargetOption(string Label, string? Device)
+/// <summary>An entry of the "where to apply" selector. Monitor is null for "all screens".</summary>
+public sealed record TargetOption(string Label, MonitorInfo? Monitor)
+{
+    public override string ToString() => Label;
+}
+
+/// <summary>An entry of a settings drop-down: what the user reads and the value it stands for.</summary>
+public sealed record Choice<T>(string Label, T Value)
 {
     public override string ToString() => Label;
 }

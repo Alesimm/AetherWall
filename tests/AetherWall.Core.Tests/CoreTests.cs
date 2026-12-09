@@ -17,6 +17,14 @@ public sealed class MediaFormatsTests
     }
 
     [Theory]
+    [InlineData(@"C:\a\loop.GIF", true)]
+    [InlineData(@"C:\a\loop.webp", true)]
+    [InlineData(@"C:\a\photo.png", false)]
+    [InlineData(@"C:\a\clip.mp4", false)]
+    public void Knows_which_images_can_be_animated(string path, bool expected) =>
+        Assert.Equal(expected, MediaFormats.MayBeAnimated(path));
+
+    [Theory]
     [InlineData(@"C:\a\run.exe")]
     [InlineData(@"C:\a\page.html")]
     [InlineData(@"C:\a\noextension")]
@@ -67,24 +75,146 @@ public sealed class GeometryTests
     }
 }
 
-public sealed class PausePolicyTests
+public sealed class PlacementTests
 {
     [Fact]
-    public void Runs_when_nothing_asks_for_a_pause() =>
-        Assert.False(PausePolicy.ShouldPause(new PauseInputs(false, false, false, false, true)));
-
-    [Theory]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(false, false, true)]
-    public void User_lock_and_display_off_always_pause(bool user, bool locked, bool displayOff) =>
-        Assert.True(PausePolicy.ShouldPause(new PauseInputs(user, locked, displayOff, false, false)));
+    public void Fill_matches_cover_and_fills_the_target()
+    {
+        var p = Layout.Place(3840, 1080, 1920, 1080, FitMode.Fill);
+        Assert.Equal((3840, 1080), (p.ScaledWidth, p.ScaledHeight));
+        Assert.Equal(new RectI(960, 0, 2880, 1080), p.Source);
+        Assert.Equal(new RectI(0, 0, 1920, 1080), p.Dest);
+        Assert.True(p.CoversTarget(1920, 1080));
+    }
 
     [Fact]
-    public void Fullscreen_pauses_only_when_the_option_is_enabled()
+    public void Fit_keeps_the_whole_picture_and_centres_it()
     {
-        Assert.True(PausePolicy.ShouldPause(new PauseInputs(false, false, false, true, true)));
-        Assert.False(PausePolicy.ShouldPause(new PauseInputs(false, false, false, true, false)));
+        var p = Layout.Place(1000, 1000, 1920, 1080, FitMode.Fit);
+        Assert.Equal((1080, 1080), (p.ScaledWidth, p.ScaledHeight));
+        Assert.Equal(new RectI(0, 0, 1080, 1080), p.Source);
+        Assert.Equal(new RectI(420, 0, 1500, 1080), p.Dest);
+        Assert.False(p.CoversTarget(1920, 1080));
+    }
+
+    [Fact]
+    public void Stretch_ignores_proportions()
+    {
+        var p = Layout.Place(1000, 1000, 1920, 1080, FitMode.Stretch);
+        Assert.Equal((1920, 1080), (p.ScaledWidth, p.ScaledHeight));
+        Assert.True(p.CoversTarget(1920, 1080));
+    }
+
+    [Fact]
+    public void Center_never_scales_and_crops_what_does_not_fit()
+    {
+        var small = Layout.Place(800, 600, 1920, 1080, FitMode.Center);
+        Assert.Equal((800, 600), (small.ScaledWidth, small.ScaledHeight));
+        Assert.Equal(new RectI(560, 240, 1360, 840), small.Dest);
+
+        var large = Layout.Place(3840, 2160, 1920, 1080, FitMode.Center);
+        Assert.Equal(new RectI(960, 540, 2880, 1620), large.Source);
+        Assert.True(large.CoversTarget(1920, 1080));
+
+        var mixed = Layout.Place(3000, 500, 1920, 1080, FitMode.Center);
+        Assert.Equal(new RectI(540, 0, 2460, 500), mixed.Source);
+        Assert.Equal(new RectI(0, 290, 1920, 790), mixed.Dest);
+    }
+
+    [Theory]
+    [InlineData(FitMode.Fill)]
+    [InlineData(FitMode.Fit)]
+    [InlineData(FitMode.Stretch)]
+    [InlineData(FitMode.Center)]
+    public void Source_and_dest_always_have_the_same_size_and_stay_in_bounds(FitMode mode)
+    {
+        foreach (var (sw, sh) in new[] { (7680, 4320), (1, 1), (333, 4001), (1921, 1079), (2160, 3840) })
+        {
+            var p = Layout.Place(sw, sh, 1920, 1080, mode);
+            Assert.Equal((p.Source.Width, p.Source.Height), (p.Dest.Width, p.Dest.Height));
+            Assert.True(new RectI(0, 0, 1920, 1080).Contains(p.Dest));
+            Assert.True(new RectI(0, 0, p.ScaledWidth, p.ScaledHeight).Contains(p.Source));
+            Assert.False(p.Dest.IsEmpty);
+        }
+    }
+}
+
+public sealed class PausePolicyTests
+{
+    private static readonly RectI Monitor = new(0, 0, 1920, 1080);
+    private static readonly RectI WorkArea = new(0, 0, 1920, 1032);
+
+    [Fact]
+    public void Runs_when_nothing_asks_for_a_pause() =>
+        Assert.False(PausePolicy.ShouldPause(new PauseInputs(false, false, false, false)));
+
+    [Theory]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, true, false, false)]
+    [InlineData(false, false, true, false)]
+    [InlineData(false, false, false, true)]
+    public void Any_single_reason_pauses(bool user, bool locked, bool displayOff, bool hidden) =>
+        Assert.True(PausePolicy.ShouldPause(new PauseInputs(user, locked, displayOff, hidden)));
+
+    [Fact]
+    public void Fullscreen_window_hides_the_wallpaper_in_both_modes_but_not_when_disabled()
+    {
+        RectI[] windows = [new(0, 0, 1920, 1080)];
+        Assert.True(PausePolicy.IsHidden(Monitor, WorkArea, windows, PauseMode.Fullscreen));
+        Assert.True(PausePolicy.IsHidden(Monitor, WorkArea, windows, PauseMode.Covered));
+        Assert.False(PausePolicy.IsHidden(Monitor, WorkArea, windows, PauseMode.Never));
+    }
+
+    [Fact]
+    public void Maximized_window_hides_the_wallpaper_only_in_covered_mode()
+    {
+        // What Windows reports for a maximized window: the work area plus an invisible 8 px frame.
+        RectI[] windows = [new(-8, -8, 1928, 1040)];
+        Assert.True(PausePolicy.IsHidden(Monitor, WorkArea, windows, PauseMode.Covered));
+        Assert.False(PausePolicy.IsHidden(Monitor, WorkArea, windows, PauseMode.Fullscreen));
+    }
+
+    [Fact]
+    public void Two_windows_side_by_side_hide_the_wallpaper()
+    {
+        RectI[] windows = [new(0, 0, 960, 1032), new(960, 0, 1920, 1032)];
+        Assert.True(PausePolicy.IsHidden(Monitor, WorkArea, windows, PauseMode.Covered));
+    }
+
+    [Fact]
+    public void A_window_that_leaves_part_of_the_desktop_in_view_does_not_pause()
+    {
+        Assert.False(PausePolicy.IsHidden(Monitor, WorkArea, [new(0, 0, 960, 1032)], PauseMode.Covered));
+        Assert.False(PausePolicy.IsHidden(Monitor, WorkArea, [new(100, 100, 1500, 900)], PauseMode.Covered));
+        Assert.False(PausePolicy.IsHidden(Monitor, WorkArea, [], PauseMode.Covered));
+    }
+
+    [Fact]
+    public void A_window_on_another_monitor_does_not_count()
+    {
+        RectI[] windows = [new(-1920, 0, 0, 1080)];
+        Assert.False(PausePolicy.IsHidden(Monitor, WorkArea, windows, PauseMode.Covered));
+        Assert.True(PausePolicy.IsHidden(new RectI(-1920, 0, 0, 1080), new RectI(-1920, 0, 0, 1032), windows, PauseMode.Fullscreen));
+    }
+
+    [Fact]
+    public void Thin_gaps_between_windows_are_tolerated_but_a_visible_strip_is_not()
+    {
+        // 4 px gap between two snapped windows: under 1 % of the work area.
+        Assert.True(PausePolicy.IsHidden(Monitor, WorkArea, [new(0, 0, 958, 1032), new(962, 0, 1920, 1032)], PauseMode.Covered));
+        // 100 px strip left open.
+        Assert.False(PausePolicy.IsHidden(Monitor, WorkArea, [new(0, 0, 900, 1032), new(1000, 0, 1920, 1032)], PauseMode.Covered));
+    }
+
+    [Fact]
+    public void Uncovered_area_handles_overlapping_and_nested_windows()
+    {
+        var region = new RectI(0, 0, 100, 100);
+        Assert.Equal(10_000, PausePolicy.UncoveredArea(region, []));
+        Assert.Equal(7_500, PausePolicy.UncoveredArea(region, [new(25, 25, 75, 75)]));
+        Assert.Equal(7_500, PausePolicy.UncoveredArea(region, [new(25, 25, 75, 75), new(30, 30, 60, 60)]));
+        Assert.Equal(5_000, PausePolicy.UncoveredArea(region, [new(-50, -50, 50, 200)]));
+        Assert.Equal(0, PausePolicy.UncoveredArea(region, [new(0, 0, 60, 100), new(40, 0, 100, 100)]));
     }
 }
 
@@ -102,7 +232,90 @@ public sealed class StoreTests : IDisposable
         var state = Stores.State(Path.Combine(_dir, "state.json")).Load();
         Assert.Empty(state.Assignments);
         Assert.True(state.Muted);
-        Assert.True(state.PauseOnFullscreen);
+        Assert.Equal(PauseMode.Covered, state.Pause);
+        Assert.Equal(FitMode.Fill, state.Fit);
+        Assert.Equal(AppState.CurrentSchema, state.Schema);
+    }
+
+    [Theory]
+    [InlineData("true", PauseMode.Covered)]
+    [InlineData("false", PauseMode.Never)]
+    public void State_written_by_the_first_prototype_is_migrated(string pauseOnFullscreen, PauseMode expected)
+    {
+        var path = Path.Combine(_dir, "state.json");
+        File.WriteAllText(path, """{ "Schema": 1, "Assignments": { "\\\\.\\DISPLAY1": "C:\\w\\a.mp4" }, "Muted": false, "PauseOnFullscreen": """ + pauseOnFullscreen + " }");
+        var store = Stores.State(path);
+
+        var state = store.Load();
+        Assert.Equal(expected, state.Pause);
+        Assert.Equal(AppState.CurrentSchema, state.Schema);
+        Assert.False(state.Muted);
+        Assert.True(state.TryGetAssignment("stable-id", @"\\.\DISPLAY1", out var file));
+        Assert.Equal(@"C:\w\a.mp4", file);
+
+        store.Save(state);
+        Assert.DoesNotContain("PauseOnFullscreen", File.ReadAllText(path));
+        Assert.Equal(expected, store.Load().Pause);
+    }
+
+    [Fact]
+    public void Assignments_prefer_the_stable_id_and_replace_the_old_device_name_entry()
+    {
+        var state = new AppState();
+        state.Assignments[@"\\.\DISPLAY1"] = "old.png";
+        Assert.True(state.TryGetAssignment("id-1", @"\\.\DISPLAY1", out var before));
+        Assert.Equal("old.png", before);
+
+        state.SetAssignment("id-1", @"\\.\DISPLAY1", "new.png");
+        Assert.Single(state.Assignments);
+        Assert.True(state.TryGetAssignment("id-1", @"\\.\DISPLAY1", out var after));
+        Assert.Equal("new.png", after);
+
+        Assert.True(state.ClearAssignment("id-1", @"\\.\DISPLAY1"));
+        Assert.False(state.ClearAssignment("id-1", @"\\.\DISPLAY1"));
+        Assert.False(state.TryGetAssignment("id-1", @"\\.\DISPLAY1", out _));
+    }
+
+    [Fact]
+    public void Settings_round_trip()
+    {
+        var store = Stores.State(Path.Combine(_dir, "state.json"));
+        store.Save(new AppState { Pause = PauseMode.Fullscreen, Fit = FitMode.Center });
+        var loaded = store.Load();
+        Assert.Equal(PauseMode.Fullscreen, loaded.Pause);
+        Assert.Equal(FitMode.Center, loaded.Fit);
+    }
+
+    [Fact]
+    public void Engine_status_round_trips()
+    {
+        var store = Stores.Status(Path.Combine(_dir, "engine-status.json"));
+        Assert.Empty(store.Load().Problems);
+        store.Save(new EngineStatus { Problems = [new EngineProblem("1", "a.mp4", "No se puede reproducir")] });
+        Assert.Equal(new EngineProblem("1", "a.mp4", "No se puede reproducir"), Assert.Single(store.Load().Problems));
+    }
+
+    [Fact]
+    public void Favorites_persist_and_unknown_ids_are_ignored()
+    {
+        var path = Path.Combine(_dir, "library.json");
+        var library = new Library(Stores.Library(path));
+        var item = library.Add(Path.Combine(_dir, "pic.png"), out _)!;
+        Assert.False(item.Favorite);
+
+        Assert.True(library.SetFavorite(item.Id, true)!.Favorite);
+        Assert.True(new Library(Stores.Library(path)).Items[0].Favorite);
+        Assert.False(library.SetFavorite(item.Id, false)!.Favorite);
+        Assert.Null(library.SetFavorite("nope", true));
+    }
+
+    [Fact]
+    public void Library_written_before_favorites_existed_still_loads()
+    {
+        var path = Path.Combine(_dir, "library.json");
+        File.WriteAllText(path, """{ "Schema": 1, "Items": [ { "Id": "a", "Path": "C:\\w\\a.png", "Kind": "Image", "AddedUtc": "2026-12-09T00:00:00+00:00" } ] }""");
+        var item = Assert.Single(new Library(Stores.Library(path)).Items);
+        Assert.False(item.Favorite);
     }
 
     [Fact]

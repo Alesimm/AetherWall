@@ -32,6 +32,24 @@ public sealed class Library(JsonStore<LibraryData> store)
         return item;
     }
 
+    /// <summary>Marks or unmarks an item as favourite. Returns the updated item, or null if the id is unknown.</summary>
+    public LibraryItem? SetFavorite(string id, bool favorite)
+    {
+        var index = _data.Items.FindIndex(i => i.Id == id);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        if (_data.Items[index].Favorite != favorite)
+        {
+            _data.Items[index] = _data.Items[index] with { Favorite = favorite };
+            store.Save(_data);
+        }
+
+        return _data.Items[index];
+    }
+
     public bool Remove(string id)
     {
         var removed = _data.Items.RemoveAll(i => i.Id == id) > 0;

@@ -2,17 +2,20 @@
 
 Estado: **propuesta** (pendiente de aprobación, ver ADR-0001 a ADR-0007).
 
-## Estado del prototipo 0.0.1 frente a este diseño
+## Estado del prototipo 0.0.2 frente a este diseño
 
 El prototipo demuestra la idea con el mínimo de piezas. Diferencias con el diseño objetivo:
 
-| Diseño objetivo | Prototipo 0.0.1 |
+| Diseño objetivo | Prototipo 0.0.2 |
 |---|---|
 | `Engine.exe` (NativeAOT) y `App.exe` separados | **Un solo `AetherWall.exe`**: sin argumentos abre la interfaz; con `--engine` es el motor. Siguen siendo dos procesos, así que cerrar la ventana no detiene los fondos |
-| IPC por named pipe | La interfaz escribe `data\state.json` y el motor vigila ese archivo |
+| IPC por named pipe | La interfaz escribe `data\state.json` y el motor vigila ese archivo. El motor responde en `data\engine-status.json` con lo que no pudo mostrar (códec ausente, archivo dañado o desaparecido) |
 | Biblioteca en SQLite, almacén por contenido | `data\library.json` con rutas a los archivos originales (no se copian ni se modifican) |
-| Monitores por identificador estable | Por nombre de dispositivo (`\\.\DISPLAY1`), que puede cambiar al reconectar |
+| Monitores por identificador estable | **Hecho**: ruta de interfaz del monitor (`EnumDisplayDevices` con `EDD_GET_DEVICE_INTERFACE_NAME`). Los ajustes de 0.0.1, guardados por nombre de dispositivo, se siguen entendiendo |
 | 12 módulos | 3 proyectos: `AetherWall.Core` (lógica pura, con tests), `AetherWall.Engine` (Win32, composición, vídeo, pausa, bandeja), `AetherWall.App` (WinUI 3) |
+| Renderizador `AnimatedImage` (GIF/WebP) | GIF: fotogramas en superficies de GPU y un temporizador (ADR-0010). WebP animado: solo el primer fotograma |
+| Política de pausa por perfiles | Un modo global: nunca, solo pantalla completa, o cuando las ventanas tapan el escritorio (ADR-0011) |
+| Inicio automático con el instalador | Opción en la app, valor en `HKCU\...\Run` (ADR-0012) |
 | Fondos web, shaders, descargas, plugins | No incluidos |
 
 ## Principios

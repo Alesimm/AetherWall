@@ -7,7 +7,7 @@ namespace AetherWall.App;
 
 public static class Program
 {
-    private const string AppMutexName = @"Local\AetherWall.App.Running";
+    private static readonly string AppMutexName = @"Local\AetherWall.App.Running" + AetherWall.Core.AppPaths.InstanceSuffix;
 
     [STAThread]
     private static int Main(string[] args)

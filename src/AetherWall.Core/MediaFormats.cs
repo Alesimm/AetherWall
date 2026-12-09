@@ -11,6 +11,11 @@ public static class MediaFormats
 
     public static IEnumerable<string> AllExtensions => ImageExtensions.Concat(VideoExtensions);
 
+    /// <summary>Image containers that can hold an animation. Whether a given file is animated is only known after opening it.</summary>
+    public static bool MayBeAnimated(string path) =>
+        Path.GetExtension(path) is { } ext
+        && (ext.Equals(".gif", StringComparison.OrdinalIgnoreCase) || ext.Equals(".webp", StringComparison.OrdinalIgnoreCase));
+
     public static bool TryGetKind(string path, out WallpaperKind kind)
     {
         var ext = Path.GetExtension(path);

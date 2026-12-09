@@ -22,6 +22,11 @@
                         <FontIcon Glyph="&#xE838;" />
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <MenuFlyoutItem x:Name="MenuFavoriteItem" Text="Añadir a favoritos" Click="OnMenuFavoriteClick">
+                    <MenuFlyoutItem.Icon>
+                        <FontIcon Glyph="&#xE734;" />
+                    </MenuFlyoutItem.Icon>
+                </MenuFlyoutItem>
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Quitar de la biblioteca" Click="OnMenuRemoveClick">
                     <MenuFlyoutItem.Icon>
@@ -44,7 +49,7 @@
                         VerticalAlignment="Center"
                         Source="{x:Bind Thumbnail, Mode=OneWay}"
                         Stretch="UniformToFill" />
-                    <Border VerticalAlignment="Bottom" Padding="12,26,12,10">
+                    <Border VerticalAlignment="Bottom" Padding="12,26,40,10">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
                                 <GradientStop Offset="0" Color="#00000000" />
@@ -64,9 +69,25 @@
                         VerticalAlignment="Top"
                         Background="#A0000000"
                         CornerRadius="4"
-                        Visibility="{x:Bind VideoBadgeVisibility}">
-                        <TextBlock CharacterSpacing="60" FontSize="10" FontWeight="SemiBold" Text="VÍDEO" />
+                        Visibility="{x:Bind BadgeVisibility}">
+                        <TextBlock CharacterSpacing="60" FontSize="10" FontWeight="SemiBold" Text="{x:Bind Badge}" />
                     </Border>
+                    <Button
+                        Width="30"
+                        Height="30"
+                        Margin="5"
+                        Padding="0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Bottom"
+                        AutomationProperties.Name="{x:Bind FavoriteTip, Mode=OneWay}"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Click="OnFavoriteClick"
+                        CornerRadius="15"
+                        Opacity="{x:Bind FavoriteOpacity, Mode=OneWay}"
+                        ToolTipService.ToolTip="{x:Bind FavoriteTip, Mode=OneWay}">
+                        <FontIcon FontSize="14" Glyph="{x:Bind FavoriteGlyph, Mode=OneWay}" />
+                    </Button>
                     <Border
                         BorderBrush="{StaticResource AetherGradientBrush}"
                         BorderThickness="2"
@@ -91,6 +112,7 @@
             <RowDefinition Height="48" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -112,7 +134,7 @@
         </Grid>
 
         <!--  Header  -->
-        <Grid Grid.Row="1" Margin="32,10,32,18" ColumnSpacing="12">
+        <Grid Grid.Row="1" Margin="32,10,32,12" ColumnSpacing="12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -129,24 +151,36 @@
                     VerticalAlignment="Center"
                     DisplayMemberPath="Label"
                     ToolTipService.ToolTip="Pantalla en la que se aplica el fondo" />
-                <Button VerticalAlignment="Center" Padding="10,7" AutomationProperties.Name="Opciones" ToolTipService.ToolTip="Opciones">
+                <Button VerticalAlignment="Center" Padding="10,7" AutomationProperties.Name="Configuración" ToolTipService.ToolTip="Configuración">
                     <FontIcon FontSize="16" Glyph="&#xE713;" />
                     <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedRight">
-                            <StackPanel Width="300" Spacing="16">
-                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Opciones" />
+                            <StackPanel Width="340" Spacing="16">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Configuración" />
+                                <ToggleSwitch
+                                    x:Name="AutostartSwitch"
+                                    Header="Iniciar con Windows"
+                                    OffContent="No"
+                                    OnContent="Sí, con los fondos elegidos"
+                                    Toggled="OnAutostartToggled" />
                                 <ToggleSwitch
                                     x:Name="SoundSwitch"
                                     Header="Sonido de los vídeos"
                                     OffContent="Silenciado"
                                     OnContent="Activado"
                                     Toggled="OnOptionToggled" />
-                                <ToggleSwitch
-                                    x:Name="FullscreenSwitch"
-                                    Header="Pausar con juegos y apps a pantalla completa"
-                                    OffContent="No"
-                                    OnContent="Sí"
-                                    Toggled="OnOptionToggled" />
+                                <ComboBox
+                                    x:Name="PauseBox"
+                                    HorizontalAlignment="Stretch"
+                                    DisplayMemberPath="Label"
+                                    Header="Pausar vídeos y GIF"
+                                    SelectionChanged="OnOptionSelected" />
+                                <ComboBox
+                                    x:Name="FitBox"
+                                    HorizontalAlignment="Stretch"
+                                    DisplayMemberPath="Label"
+                                    Header="Ajuste del fondo a la pantalla"
+                                    SelectionChanged="OnOptionSelected" />
                                 <HyperlinkButton Padding="0" Click="OnOpenLogsClick" Content="Abrir carpeta de registros" />
                             </StackPanel>
                         </Flyout>
@@ -167,12 +201,38 @@
             </StackPanel>
         </Grid>
 
-        <InfoBar x:Name="Notice" Grid.Row="2" Margin="32,0,32,12" IsOpen="False" Severity="Warning" />
+        <!--  Search and filters  -->
+        <Grid x:Name="FilterRow" Grid.Row="2" Margin="26,0,32,10" ColumnSpacing="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <SelectorBar x:Name="FilterBar" AutomationProperties.Name="Filtro" SelectionChanged="OnFilterChanged">
+                <SelectorBarItem IsSelected="True" Tag="all" Text="Todos" />
+                <SelectorBarItem Tag="favorites" Text="Favoritos" />
+                <SelectorBarItem Tag="images" Text="Imágenes" />
+                <SelectorBarItem Tag="videos" Text="Vídeos" />
+            </SelectorBar>
+            <AutoSuggestBox
+                x:Name="SearchBox"
+                Grid.Column="1"
+                Width="240"
+                VerticalAlignment="Center"
+                AutomationProperties.Name="Buscar"
+                PlaceholderText="Buscar por nombre"
+                QueryIcon="Find"
+                TextChanged="OnSearchChanged" />
+        </Grid>
+
+        <StackPanel Grid.Row="3" Margin="32,0,32,12" Spacing="6">
+            <InfoBar x:Name="Notice" IsOpen="False" Severity="Warning" />
+            <InfoBar x:Name="EngineNotice" IsClosable="False" IsOpen="False" Severity="Error" Title="No se pudo mostrar un fondo" />
+        </StackPanel>
 
         <!--  Gallery  -->
         <GridView
             x:Name="Gallery"
-            Grid.Row="3"
+            Grid.Row="4"
             Padding="26,0,26,16"
             IsItemClickEnabled="True"
             ItemClick="OnItemClick"
@@ -189,7 +249,7 @@
         <!--  Empty state  -->
         <StackPanel
             x:Name="EmptyState"
-            Grid.Row="3"
+            Grid.Row="4"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"
             Spacing="14"
@@ -201,14 +261,30 @@
             <TextBlock
                 HorizontalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Arrastra aquí imágenes o vídeos, o pulsa Añadir."
+                Text="Arrastra aquí imágenes, GIF o vídeos, o pulsa Añadir."
                 TextAlignment="Center" />
             <Button HorizontalAlignment="Center" Click="OnAddClick" Content="Añadir fondos" Style="{StaticResource AccentButtonStyle}" />
         </StackPanel>
 
+        <!--  Nothing matches the search or the filter  -->
+        <StackPanel
+            x:Name="NoResults"
+            Grid.Row="4"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Spacing="8"
+            Visibility="Collapsed">
+            <FontIcon FontSize="30" Glyph="&#xE721;" Opacity="0.5" />
+            <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Ningún fondo coincide" />
+            <TextBlock
+                HorizontalAlignment="Center"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                Text="Prueba con otro nombre o cambia el filtro." />
+        </StackPanel>
+
         <!--  Status bar  -->
         <Border
-            Grid.Row="4"
+            Grid.Row="5"
             Padding="32,10"
             BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
             BorderThickness="0,1,0,0">

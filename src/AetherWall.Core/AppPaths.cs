@@ -8,8 +8,29 @@ public static class AppPaths
         ? Path.GetFullPath(home)
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AetherWall");
 
+    /// <summary>
+    /// Empty for the real profile. With AETHERWALL_HOME set it is a short tag derived from that folder, so a
+    /// development or test instance gets its own "already running" locks and never collides with the real one.
+    /// </summary>
+    public static string InstanceSuffix { get; } = Environment.GetEnvironmentVariable("AETHERWALL_HOME") is { Length: > 0 }
+        ? "." + StableHash(Root.ToUpperInvariant()).ToString("x8", System.Globalization.CultureInfo.InvariantCulture)
+        : string.Empty;
+
     public static string DataDir => Path.Combine(Root, "data");
     public static string LogsDir => Path.Combine(Root, "logs");
     public static string StateFile => Path.Combine(DataDir, "state.json");
     public static string LibraryFile => Path.Combine(DataDir, "library.json");
+    public static string StatusFile => Path.Combine(DataDir, "engine-status.json");
+
+    /// <summary>FNV-1a: string.GetHashCode changes on every run, this one does not.</summary>
+    private static uint StableHash(string text)
+    {
+        var hash = 2166136261u;
+        foreach (var c in text)
+        {
+            hash = (hash ^ c) * 16777619u;
+        }
+
+        return hash;
+    }
 }

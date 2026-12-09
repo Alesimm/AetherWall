@@ -14,11 +14,13 @@ internal sealed unsafe class EngineApp
 {
     private const uint ReloadMessage = Native.WM_APP + 2;
     private const nuint PollTimer = 1, ReloadTimer = 2, ReattachTimer = 3, TrimTimer = 4;
+    private const uint PollIntervalMs = 500;
+    private const int MaxAttachAttempts = 60; // x 2 s: Explorer can take a while to come up right after signing in
     private static readonly Guid ConsoleDisplayState = new("6fe69556-704a-47a0-8f24-c28d936fda47");
 
     private readonly JsonStore<AppState> _stateStore = Stores.State();
+    private readonly JsonStore<EngineStatus> _statusStore = Stores.Status();
     private readonly DesktopHost _host = new();
-    private readonly FullscreenWatcher _fullscreen = new();
     private readonly Dictionary<string, WallpaperWindow> _windows = new(StringComparer.OrdinalIgnoreCase);
     private readonly uint _taskbarCreated = Native.RegisterWindowMessageW("TaskbarCreated");
 
@@ -29,6 +31,9 @@ internal sealed unsafe class EngineApp
     private TrayIcon? _tray;
     private nint _hwnd;
     private bool _userPaused, _locked, _displayOff, _suspended;
+    private int _attachAttempts;
+    private string _lastStatus = string.Empty;
+    private readonly Dictionary<string, EngineProblem> _missingFiles = new(StringComparer.OrdinalIgnoreCase);
 
     public void Run()
     {
@@ -42,10 +47,19 @@ internal sealed unsafe class EngineApp
 
         Native.WTSRegisterSessionNotification(_hwnd, 0 /* this session only */);
         var powerNotification = Native.RegisterPowerSettingNotification(_hwnd, ConsoleDisplayState, 0);
-        Native.WinEventProc foregroundChanged = (_, _, _, _, _, _, _) => RefreshPause();
-        var hook = Native.SetWinEventHook(Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND, 0, foregroundChanged,
-            0, 0, Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS);
-        Native.SetTimer(_hwnd, PollTimer, 1000, 0);
+        // Told by Windows (not by the other program) when a window comes to the front, is minimized or restored,
+        // or stops being moved. Maximizing with the title-bar button raises none of these: the timer catches it.
+        Native.WinEventProc windowsChanged = (_, eventId, _, _, _, _, _) =>
+        {
+            if (eventId is Native.EVENT_SYSTEM_FOREGROUND or Native.EVENT_SYSTEM_MOVESIZEEND
+                or Native.EVENT_SYSTEM_MINIMIZESTART or Native.EVENT_SYSTEM_MINIMIZEEND)
+            {
+                RefreshPause();
+            }
+        };
+        var hook = Native.SetWinEventHook(Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_MINIMIZEEND, 0, windowsChanged,
+            0, 0, Native.WINEVENT_OUTOFCONTEXT);
+        Native.SetTimer(_hwnd, PollTimer, PollIntervalMs, 0);
 
         Directory.CreateDirectory(Path.GetDirectoryName(_stateStore.Path)!);
         using var watcher = new FileSystemWatcher(Path.GetDirectoryName(_stateStore.Path)!, Path.GetFileName(_stateStore.Path))
@@ -58,21 +72,11 @@ internal sealed unsafe class EngineApp
         watcher.Created += onChanged;
         watcher.Renamed += (_, _) => Native.PostMessageW(_hwnd, ReloadMessage, 0, 0);
 
-        if (!_host.Attach())
+        Reattach();
+        while (Native.GetMessageW(out var msg, 0, 0, 0) > 0)
         {
-            Log.Error("Cannot attach to the desktop; exiting.");
-        }
-        else
-        {
-            Reconcile();
-            if (_windows.Count > 0)
-            {
-                while (Native.GetMessageW(out var msg, 0, 0, 0) > 0)
-                {
-                    Native.TranslateMessage(msg);
-                    Native.DispatchMessageW(msg);
-                }
-            }
+            Native.TranslateMessage(msg);
+            Native.DispatchMessageW(msg);
         }
 
         foreach (var window in _windows.Values)
@@ -82,7 +86,7 @@ internal sealed unsafe class EngineApp
 
         _windows.Clear();
         Native.UnhookWinEvent(hook);
-        GC.KeepAlive(foregroundChanged);
+        GC.KeepAlive(windowsChanged);
         Native.UnregisterPowerSettingNotification(powerNotification);
         Native.WTSUnRegisterSessionNotification(_hwnd);
         _tray.Dispose();
@@ -90,6 +94,7 @@ internal sealed unsafe class EngineApp
         _surfaces.Dispose();
         _compositor.Dispose();
         Marshal.Release(dispatcherQueue);
+        WriteStatus(); // the windows are gone; a file that could not be found is still worth telling the app about
         Log.Info("Engine stopped");
     }
 
@@ -107,6 +112,7 @@ internal sealed unsafe class EngineApp
         {
             case ReloadMessage:
             case Native.WM_DISPLAYCHANGE:
+            case Native.WM_SETTINGCHANGE when wParam == Native.SPI_SETWORKAREA: // taskbar moved, resized or auto-hidden
                 Native.SetTimer(_hwnd, ReloadTimer, message == ReloadMessage ? 120u : 800u, 0); // debounce
                 return 0;
 
@@ -239,11 +245,17 @@ internal sealed unsafe class EngineApp
         _tray?.Show();
         if (_host.Attach())
         {
+            _attachAttempts = 0;
             Reconcile();
+        }
+        else if (++_attachAttempts < MaxAttachAttempts)
+        {
+            Native.SetTimer(_hwnd, ReattachTimer, 2000, 0); // Explorer is not up yet (sign-in) or not back yet (restart)
         }
         else
         {
-            Native.SetTimer(_hwnd, ReattachTimer, 3000, 0); // Explorer is not back yet
+            Log.Error("Cannot attach to the desktop; exiting.");
+            Native.PostQuitMessage(0);
         }
     }
 
@@ -252,33 +264,45 @@ internal sealed unsafe class EngineApp
     {
         _state = _stateStore.Load();
         _monitors = Monitors.Enumerate();
+        _missingFiles.Clear();
 
-        var wanted = new Dictionary<string, (MonitorInfo Monitor, string Path, WallpaperKind Kind)>(StringComparer.OrdinalIgnoreCase);
+        var wanted = new Dictionary<string, WallpaperRequest>(StringComparer.OrdinalIgnoreCase);
         foreach (var monitor in _monitors)
         {
-            if (_state.Assignments.TryGetValue(monitor.DeviceName, out var path)
-                && MediaFormats.TryGetKind(path, out var kind)
-                && File.Exists(path))
+            if (!_state.TryGetAssignment(monitor.Id, monitor.DeviceName, out var path) || !MediaFormats.TryGetKind(path, out var kind))
             {
-                wanted[monitor.DeviceName] = (monitor, path, kind);
+                continue;
+            }
+
+            if (File.Exists(path))
+            {
+                wanted[monitor.Id] = new WallpaperRequest(monitor, path, kind, _state.Fit);
+            }
+            else
+            {
+                _missingFiles[monitor.Id] = new EngineProblem(monitor.ShortName, path,
+                    $"No se encuentra «{Path.GetFileName(path)}». ¿Se movió o se borró?");
             }
         }
 
-        foreach (var (device, window) in _windows.ToArray())
+        foreach (var (id, window) in _windows.ToArray())
         {
-            if (!wanted.TryGetValue(device, out var w)
-                || !string.Equals(w.Path, window.Path, StringComparison.OrdinalIgnoreCase)
-                || w.Monitor.Bounds != window.Monitor.Bounds
+            // A wallpaper is rebuilt when anything it was built from changes: the file, how it is placed,
+            // or the monitor's pixels. The work area is not part of that: it only matters for pausing.
+            if (!wanted.TryGetValue(id, out var request)
+                || !string.Equals(request.Path, window.Request.Path, StringComparison.OrdinalIgnoreCase)
+                || request.Fit != window.Request.Fit
+                || request.Monitor.Bounds != window.Request.Monitor.Bounds
                 || !window.IsAlive)
             {
                 window.Dispose();
-                _windows.Remove(device);
+                _windows.Remove(id);
             }
         }
 
-        foreach (var (device, w) in wanted)
+        foreach (var (id, request) in wanted)
         {
-            if (_windows.TryGetValue(device, out var existing))
+            if (_windows.TryGetValue(id, out var existing))
             {
                 existing.SetMuted(_state.Muted);
                 continue;
@@ -286,15 +310,18 @@ internal sealed unsafe class EngineApp
 
             try
             {
-                _windows[device] = new WallpaperWindow(_host, w.Monitor, w.Path, w.Kind, _compositor!, _surfaces!, _state.Muted);
-                Log.Info($"Wallpaper on {device}: {Path.GetFileName(w.Path)} ({w.Kind})");
+                _windows[id] = new WallpaperWindow(_host, request, _compositor!, _surfaces!, _state.Muted, WriteStatus);
+                Log.Info($"Wallpaper on display {request.Monitor.ShortName}: {Path.GetFileName(request.Path)} ({request.Kind})");
             }
             catch (Exception ex)
             {
-                Log.Error($"Cannot show '{Path.GetFileName(w.Path)}' on {device}", ex);
+                Log.Error($"Cannot show '{Path.GetFileName(request.Path)}' on display {request.Monitor.ShortName}", ex);
+                _missingFiles[id] = new EngineProblem(request.Monitor.ShortName, request.Path,
+                    $"No se puede mostrar «{Path.GetFileName(request.Path)}».");
             }
         }
 
+        WriteStatus();
         if (_windows.Count == 0)
         {
             Log.Info("Nothing to show; engine exits");
@@ -308,16 +335,45 @@ internal sealed unsafe class EngineApp
 
     private void RefreshPause()
     {
-        _fullscreen.Poll(_monitors);
+        // Looking at the other windows is only worth it when something on screen is moving.
+        var watch = _state.Pause != PauseMode.Never && !_userPaused && !_locked && !_displayOff && !_suspended
+            && _windows.Values.Any(w => w.IsAnimated);
+        IReadOnlyList<RectI> opaque = watch ? WindowWatcher.OpaqueWindows() : [];
 
-        foreach (var (device, window) in _windows)
+        foreach (var window in _windows.Values)
         {
+            var monitor = window.Request.Monitor;
             window.SetPaused(PausePolicy.ShouldPause(new PauseInputs(
                 UserPaused: _userPaused,
                 SessionLocked: _locked,
                 DisplayOff: _displayOff || _suspended,
-                CoveredByFullscreenWindow: _fullscreen.IsCovered(device),
-                PauseOnFullscreenEnabled: _state.PauseOnFullscreen)));
+                HiddenByWindows: watch && PausePolicy.IsHidden(monitor.Bounds, monitor.WorkArea, opaque, _state.Pause))));
+        }
+    }
+
+    /// <summary>Tells the app what could not be shown. Written only when it changes.</summary>
+    private void WriteStatus()
+    {
+        var status = new EngineStatus();
+        status.Problems.AddRange(_missingFiles.Values);
+        status.Problems.AddRange(_windows.Values
+            .Where(w => w.Problem is not null)
+            .Select(w => new EngineProblem(w.Request.Monitor.ShortName, w.Request.Path, w.Problem!)));
+
+        var summary = string.Join('\n', status.Problems.Select(p => $"{p.Monitor}|{p.File}|{p.Message}"));
+        if (summary == _lastStatus && File.Exists(_statusStore.Path))
+        {
+            return;
+        }
+
+        _lastStatus = summary;
+        try
+        {
+            _statusStore.Save(status);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Cannot write the status file: {ex.Message}");
         }
     }
 }

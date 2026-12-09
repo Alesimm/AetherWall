@@ -14,6 +14,7 @@ internal static unsafe class Native
     public const uint WS_POPUP = 0x80000000;
     public const uint WS_CHILD = 0x40000000;
     public const uint WS_VISIBLE = 0x10000000;
+    public const uint WS_EX_TRANSPARENT = 0x00000020;
     public const uint WS_EX_TOOLWINDOW = 0x00000080;
     public const uint WS_EX_LAYERED = 0x00080000;
     public const uint WS_EX_NOREDIRECTIONBITMAP = 0x00200000;
@@ -24,7 +25,9 @@ internal static unsafe class Native
 
     public const uint WM_DESTROY = 0x0002;
     public const uint WM_ERASEBKGND = 0x0014;
+    public const uint WM_SETTINGCHANGE = 0x001A;
     public const uint WM_DISPLAYCHANGE = 0x007E;
+    public const nuint SPI_SETWORKAREA = 0x002F;
     public const uint WM_COMMAND = 0x0111;
     public const uint WM_TIMER = 0x0113;
     public const uint WM_LBUTTONDBLCLK = 0x0203;
@@ -46,10 +49,14 @@ internal static unsafe class Native
     public const uint SWP_NOACTIVATE = 0x0010;
     public const uint SWP_SHOWWINDOW = 0x0040;
 
+    public const uint LWA_COLORKEY = 0x1;
     public const uint LWA_ALPHA = 0x2;
     public const uint SMTO_NORMAL = 0x0;
 
     public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    public const uint EVENT_SYSTEM_MOVESIZEEND = 0x000B;
+    public const uint EVENT_SYSTEM_MINIMIZESTART = 0x0016;
+    public const uint EVENT_SYSTEM_MINIMIZEEND = 0x0017;
     public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
     public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
 
@@ -60,7 +67,10 @@ internal static unsafe class Native
     public const uint MF_STRING = 0x0, MF_SEPARATOR = 0x800, MF_CHECKED = 0x8, MF_GRAYED = 0x1;
     public const uint TPM_RIGHTBUTTON = 0x2, TPM_RETURNCMD = 0x100, TPM_NONOTIFY = 0x80;
 
+    public const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9;
     public const uint DWMWA_CLOAKED = 14;
+
+    public const uint EDD_GET_DEVICE_INTERFACE_NAME = 0x1;
 
     public delegate bool EnumWindowsProc(nint hwnd, nint lParam);
 
@@ -117,6 +127,21 @@ internal static unsafe class Native
         public uint dwFlags;
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
         public string szDevice;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    public struct DISPLAY_DEVICEW
+    {
+        public uint cb;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
+        public string DeviceName;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string DeviceString;
+        public uint StateFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string DeviceID;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string DeviceKey;
     }
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -222,6 +247,9 @@ internal static unsafe class Native
     public static extern bool SetLayeredWindowAttributes(nint hwnd, uint colorKey, byte alpha, uint flags);
 
     [DllImport("user32.dll")]
+    public static extern bool GetLayeredWindowAttributes(nint hwnd, out uint colorKey, out byte alpha, out uint flags);
+
+    [DllImport("user32.dll")]
     public static extern int MapWindowPoints(nint from, nint to, ref RECT rect, uint count);
 
     [DllImport("user32.dll")]
@@ -262,6 +290,9 @@ internal static unsafe class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern bool GetMonitorInfoW(nint monitor, ref MONITORINFOEXW info);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern bool EnumDisplayDevicesW(string? device, uint index, ref DISPLAY_DEVICEW displayDevice, uint flags);
+
     // ---- pause signals (all delivered to our own window / our own process) ------------------
 
     [DllImport("user32.dll")]
@@ -285,6 +316,9 @@ internal static unsafe class Native
 
     [DllImport("dwmapi.dll")]
     public static extern int DwmGetWindowAttribute(nint hwnd, uint attribute, out int value, int size);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmGetWindowAttribute(nint hwnd, uint attribute, out RECT value, int size);
 
     // ---- tray -------------------------------------------------------------------------------
 
