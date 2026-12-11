@@ -1,6 +1,8 @@
 <Project>
   <PropertyGroup>
-    <Version>0.0.4</Version>
+    <Version>0.0.5</Version>
+    <MpvWindowsX64Enabled>false</MpvWindowsX64Enabled>
+    <MpvWindowsArm64Enabled>false</MpvWindowsArm64Enabled>
     <Authors>AetherWall contributors</Authors>
     <Product>AetherWall</Product>
     <Copyright>Copyright (c) 2026 AetherWall contributors</Copyright>

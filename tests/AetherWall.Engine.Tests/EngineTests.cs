@@ -644,3 +644,18 @@ public sealed class AnimatedWebpTests : TempFolderTests
         Assert.Null(WebpAnimatedImage.TryParse("not a webp"u8.ToArray()));
     }
 }
+
+public sealed class MpvFallbackTests
+{
+    [Fact]
+    public void Bundled_libmpv_dll_is_available()
+    {
+        Assert.True(MpvVideoPlayer.IsAvailable);
+    }
+
+    [Fact]
+    public void Libmpv_initializes_and_creates_sw_render_context()
+    {
+        Assert.True(MpvVideoPlayer.SmokeTestRenderContext());
+    }
+}

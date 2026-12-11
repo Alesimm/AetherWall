@@ -4,6 +4,18 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.0.5] - 2026-12-11
+Reproducción automática de HEVC (H.265) y códecs no nativos con LibMPV, y suspensión profunda sin pantalla en negro.
+
+### Added
+- **Respaldo automático con LibMPV (`Endpne.LibMPV.Windows`, LGPL-2.1)**: cuando Windows Media Foundation no puede reproducir un vídeo (por ejemplo **HEVC / H.265** sin la extensión de pago de Microsoft Store, perfiles 10-bit o contenedores MKV/AVI complejos), `VideoRenderer` cambia automáticamente a `MpvVideoPlayer` con decodificación por hardware (`hwdec=auto-copy`) sobre `Windows.UI.Composition`.
+- ADR-0014 y pruebas automáticas de carga e inicialización del contexto de renderizado de `libmpv-2.dll`.
+
+### Fixed
+- **Suspensión profunda agresiva y pantalla en negro al estar mucho en pantalla completa**:
+  - Se amplían los umbrales de suspensión profunda (`Eco`: 10 s → **60 s**, `Equilibrado`: 30 s → **5 min**, `Alto rendimiento`: **desactivada**).
+  - Al suspender en profundidad, `VideoRenderer` (vía captura en la posición guardada o manteniendo el último fotograma de `LibMPV`) e `ImageRenderer` conservan visible el **fotograma pausado congelado** hasta que el reproductor reanuda por completo, evitando que el fondo parezca desaparecer o quedar en negro.
+
 ## [0.0.4] - 2026-12-11
 Corrección de fallos con fondos animados/vídeos de alta resolución, detección exacta de códecs y mejoras al importar carpetas.
 

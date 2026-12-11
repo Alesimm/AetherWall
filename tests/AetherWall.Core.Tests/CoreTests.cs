@@ -459,18 +459,23 @@ public sealed class DeepSuspendAndProfileTests
     public void Deep_suspend_transitions_after_threshold_and_resets_on_resume()
     {
         var tracker = new DeepSuspendTracker();
-        var threshold = TimeSpan.FromSeconds(30);
+        var threshold = TimeSpan.FromMinutes(5);
 
         Assert.Equal(MonitorPowerState.Running, tracker.Update(false, TimeSpan.FromSeconds(0), threshold));
         Assert.Equal(MonitorPowerState.Paused, tracker.Update(true, TimeSpan.FromSeconds(10), threshold));
-        Assert.Equal(MonitorPowerState.Paused, tracker.Update(true, TimeSpan.FromSeconds(39), threshold));
-        Assert.Equal(MonitorPowerState.DeepSuspended, tracker.Update(true, TimeSpan.FromSeconds(40), threshold));
+        Assert.Equal(MonitorPowerState.Paused, tracker.Update(true, TimeSpan.FromSeconds(309), threshold));
+        Assert.Equal(MonitorPowerState.DeepSuspended, tracker.Update(true, TimeSpan.FromSeconds(310), threshold));
 
         // Resuming resets back to Running and restarts the countdown next time.
-        Assert.Equal(MonitorPowerState.Running, tracker.Update(false, TimeSpan.FromSeconds(45), threshold));
-        Assert.Equal(MonitorPowerState.Paused, tracker.Update(true, TimeSpan.FromSeconds(50), threshold));
-        Assert.Equal(MonitorPowerState.Paused, tracker.Update(true, TimeSpan.FromSeconds(79), threshold));
-        Assert.Equal(MonitorPowerState.DeepSuspended, tracker.Update(true, TimeSpan.FromSeconds(80), threshold));
+        Assert.Equal(MonitorPowerState.Running, tracker.Update(false, TimeSpan.FromSeconds(315), threshold));
+        Assert.Equal(MonitorPowerState.Paused, tracker.Update(true, TimeSpan.FromSeconds(320), threshold));
+        Assert.Equal(MonitorPowerState.Paused, tracker.Update(true, TimeSpan.FromSeconds(619), threshold));
+        Assert.Equal(MonitorPowerState.DeepSuspended, tracker.Update(true, TimeSpan.FromSeconds(620), threshold));
+
+        // Infinite threshold never enters DeepSuspended.
+        var never = new DeepSuspendTracker();
+        Assert.Equal(MonitorPowerState.Paused, never.Update(true, TimeSpan.Zero, Timeout.InfiniteTimeSpan));
+        Assert.Equal(MonitorPowerState.Paused, never.Update(true, TimeSpan.FromHours(12), Timeout.InfiniteTimeSpan));
     }
 
     [Fact]
@@ -480,14 +485,14 @@ public sealed class DeepSuspendAndProfileTests
         var balanced = PerformancePreset.For(PerformanceProfile.Balanced);
         var high = PerformancePreset.For(PerformanceProfile.HighPerformance);
 
-        Assert.Equal(TimeSpan.FromSeconds(10), eco.DeepSuspendAfter);
+        Assert.Equal(TimeSpan.FromSeconds(60), eco.DeepSuspendAfter);
         Assert.Equal(EcoQoSMode.Always, eco.EcoQoS);
         Assert.True(eco.GifCacheBudgetBytes < balanced.GifCacheBudgetBytes);
 
-        Assert.Equal(TimeSpan.FromSeconds(30), balanced.DeepSuspendAfter);
+        Assert.Equal(TimeSpan.FromMinutes(5), balanced.DeepSuspendAfter);
         Assert.Equal(EcoQoSMode.WhenPaused, balanced.EcoQoS);
 
-        Assert.Equal(TimeSpan.FromSeconds(120), high.DeepSuspendAfter);
+        Assert.Equal(Timeout.InfiniteTimeSpan, high.DeepSuspendAfter);
         Assert.Equal(EcoQoSMode.Never, high.EcoQoS);
     }
 }

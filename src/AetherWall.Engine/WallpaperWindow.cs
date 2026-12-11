@@ -30,7 +30,7 @@ internal sealed class WallpaperWindow : IDisposable
         Native.SetLayeredWindowAttributes(Hwnd, 0, 255, Native.LWA_ALPHA);
 
         _renderer = request.Kind == WallpaperKind.Video
-            ? new VideoRenderer(Hwnd, compositor, request.Path, b.Width, b.Height, muted, request.Fit, ReportProblem)
+            ? new VideoRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, muted, request.Fit, ReportProblem)
             : new ImageRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, request.Fit, ReportProblem,
                 request.GifCacheBudgetBytes);
 
