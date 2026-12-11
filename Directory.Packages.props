@@ -1,5 +1,6 @@
 <Project>
   <ItemGroup>
+    <PackageVersion Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
     <PackageVersion Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
     <PackageVersion Include="Vortice.Direct3D11" Version="3.8.3" />

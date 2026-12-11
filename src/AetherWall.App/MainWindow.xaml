@@ -27,6 +27,11 @@
                         <FontIcon Glyph="&#xE734;" />
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
+                <MenuFlyoutSubItem x:Name="MenuCollectionsItem" Text="Colecciones">
+                    <MenuFlyoutSubItem.Icon>
+                        <FontIcon Glyph="&#xE8F1;" />
+                    </MenuFlyoutSubItem.Icon>
+                </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Quitar de la biblioteca" Click="OnMenuRemoveClick">
                     <MenuFlyoutItem.Icon>
@@ -150,12 +155,13 @@
                     AutomationProperties.Name="Pantalla de destino"
                     VerticalAlignment="Center"
                     DisplayMemberPath="Label"
+                    SelectionChanged="OnTargetChanged"
                     ToolTipService.ToolTip="Pantalla en la que se aplica el fondo" />
                 <Button VerticalAlignment="Center" Padding="10,7" AutomationProperties.Name="Configuración" ToolTipService.ToolTip="Configuración">
                     <FontIcon FontSize="16" Glyph="&#xE713;" />
                     <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedRight">
-                            <StackPanel Width="340" Spacing="16">
+                            <StackPanel Width="350" Spacing="14">
                                 <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Configuración" />
                                 <ToggleSwitch
                                     x:Name="AutostartSwitch"
@@ -170,10 +176,21 @@
                                     OnContent="Activado"
                                     Toggled="OnOptionToggled" />
                                 <ComboBox
+                                    x:Name="ProfileBox"
+                                    HorizontalAlignment="Stretch"
+                                    DisplayMemberPath="Label"
+                                    Header="Perfil de rendimiento"
+                                    SelectionChanged="OnProfileSelected" />
+                                <TextBlock
+                                    x:Name="ScopeHintText"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Text="Ajustes para todas las pantallas" />
+                                <ComboBox
                                     x:Name="PauseBox"
                                     HorizontalAlignment="Stretch"
                                     DisplayMemberPath="Label"
-                                    Header="Pausar vídeos y GIF"
+                                    Header="Pausar vídeos y animaciones"
                                     SelectionChanged="OnOptionSelected" />
                                 <ComboBox
                                     x:Name="FitBox"
@@ -202,9 +219,10 @@
         </Grid>
 
         <!--  Search and filters  -->
-        <Grid x:Name="FilterRow" Grid.Row="2" Margin="26,0,32,10" ColumnSpacing="12">
+        <Grid x:Name="FilterRow" Grid.Row="2" Margin="26,0,32,10" ColumnSpacing="10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <SelectorBar x:Name="FilterBar" AutomationProperties.Name="Filtro" SelectionChanged="OnFilterChanged">
@@ -213,10 +231,35 @@
                 <SelectorBarItem Tag="images" Text="Imágenes" />
                 <SelectorBarItem Tag="videos" Text="Vídeos" />
             </SelectorBar>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
+                <ComboBox
+                    x:Name="CollectionBox"
+                    MinWidth="160"
+                    AutomationProperties.Name="Colección"
+                    DisplayMemberPath="Label"
+                    SelectionChanged="OnCollectionFilterChanged"
+                    ToolTipService.ToolTip="Filtrar por colección" />
+                <Button
+                    Padding="8,7"
+                    AutomationProperties.Name="Nueva colección"
+                    Click="OnNewCollectionClick"
+                    ToolTipService.ToolTip="Crear nueva colección">
+                    <FontIcon FontSize="13" Glyph="&#xE710;" />
+                </Button>
+                <Button
+                    x:Name="DeleteCollectionButton"
+                    Padding="8,7"
+                    AutomationProperties.Name="Eliminar colección"
+                    Click="OnDeleteCollectionClick"
+                    ToolTipService.ToolTip="Eliminar la colección seleccionada"
+                    Visibility="Collapsed">
+                    <FontIcon FontSize="13" Glyph="&#xE74D;" />
+                </Button>
+            </StackPanel>
             <AutoSuggestBox
                 x:Name="SearchBox"
-                Grid.Column="1"
-                Width="240"
+                Grid.Column="2"
+                Width="220"
                 VerticalAlignment="Center"
                 AutomationProperties.Name="Buscar"
                 PlaceholderText="Buscar por nombre"

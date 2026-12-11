@@ -1,5 +1,52 @@
 namespace AetherWall.Core;
 
+public enum MonitorPowerState
+{
+    Running,
+    Paused,
+    DeepSuspended,
+}
+
+/// <summary>
+/// Tracks how long a monitor has remained paused so the engine can transition to
+/// <see cref="MonitorPowerState.DeepSuspended"/> and release heavy decoders/GPU caches.
+/// Deterministic with an injectable clock so it can be tested without real timers.
+/// </summary>
+public sealed class DeepSuspendTracker
+{
+    private TimeSpan? _pausedSince;
+
+    public MonitorPowerState State { get; private set; } = MonitorPowerState.Running;
+
+    public MonitorPowerState Update(bool shouldPause, TimeSpan now, TimeSpan deepSuspendAfter)
+    {
+        if (!shouldPause)
+        {
+            _pausedSince = null;
+            State = MonitorPowerState.Running;
+            return State;
+        }
+
+        _pausedSince ??= now;
+        if (deepSuspendAfter <= TimeSpan.Zero || now - _pausedSince.Value >= deepSuspendAfter)
+        {
+            State = MonitorPowerState.DeepSuspended;
+        }
+        else
+        {
+            State = MonitorPowerState.Paused;
+        }
+
+        return State;
+    }
+
+    public void Reset()
+    {
+        _pausedSince = null;
+        State = MonitorPowerState.Running;
+    }
+}
+
 /// <summary>Everything that can stop a wallpaper from rendering on one monitor.</summary>
 public readonly record struct PauseInputs(
     bool UserPaused,

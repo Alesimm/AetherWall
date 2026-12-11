@@ -5,14 +5,14 @@ using Windows.UI.Composition;
 namespace AetherWall.Engine;
 
 /// <summary>What a wallpaper window needs to know about the wallpaper it shows.</summary>
-internal sealed record WallpaperRequest(MonitorInfo Monitor, string Path, WallpaperKind Kind, FitMode Fit);
+internal sealed record WallpaperRequest(MonitorInfo Monitor, string Path, WallpaperKind Kind, FitMode Fit, long GifCacheBudgetBytes);
 
 /// <summary>One borderless window per monitor, living behind the desktop icons.</summary>
 internal sealed class WallpaperWindow : IDisposable
 {
     private readonly IWallpaperRenderer _renderer;
     private readonly Action _problemChanged;
-    private bool _paused;
+    private readonly DeepSuspendTracker _power = new();
 
     /// <param name="problemChanged">Called on the engine thread whenever <see cref="Problem"/> changes.</param>
     public WallpaperWindow(DesktopHost host, WallpaperRequest request, Compositor compositor, ImageSurfaceFactory surfaces, bool muted,
@@ -31,7 +31,8 @@ internal sealed class WallpaperWindow : IDisposable
 
         _renderer = request.Kind == WallpaperKind.Video
             ? new VideoRenderer(Hwnd, compositor, request.Path, b.Width, b.Height, muted, request.Fit, ReportProblem)
-            : new ImageRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, request.Fit, ReportProblem);
+            : new ImageRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, request.Fit, ReportProblem,
+                request.GifCacheBudgetBytes);
 
         host.Adopt(Hwnd, b);
     }
@@ -48,13 +49,42 @@ internal sealed class WallpaperWindow : IDisposable
     /// <summary>Stills never change, so there is nothing to pause and no reason to watch other windows for them.</summary>
     public bool IsAnimated => _renderer.IsAnimated;
 
-    public void SetPaused(bool paused)
+    public MonitorPowerState PowerState => _power.State;
+
+    /// <summary>
+    /// Advances the power state (Running / Paused / DeepSuspended). Returns true when transitioning into DeepSuspended.
+    /// </summary>
+    public bool UpdatePowerState(bool shouldPause, TimeSpan now, TimeSpan deepSuspendAfter)
     {
-        if (_paused != paused)
+        var previous = _power.State;
+        var next = _power.Update(shouldPause, now, deepSuspendAfter);
+        if (next == previous)
         {
-            _paused = paused;
-            Log.Info($"Display {Request.Monitor.ShortName}: {(paused ? "paused" : "resumed")}");
-            _renderer.SetPaused(paused);
+            return false;
+        }
+
+        switch (next)
+        {
+            case MonitorPowerState.Running:
+                Log.Info($"Display {Request.Monitor.ShortName}: resumed");
+                _renderer.SetDeepSuspended(false);
+                _renderer.SetPaused(false);
+                return false;
+
+            case MonitorPowerState.Paused:
+                Log.Info($"Display {Request.Monitor.ShortName}: paused");
+                _renderer.SetDeepSuspended(false);
+                _renderer.SetPaused(true);
+                return false;
+
+            case MonitorPowerState.DeepSuspended:
+                Log.Info($"Display {Request.Monitor.ShortName}: deep-suspended");
+                _renderer.SetPaused(true);
+                _renderer.SetDeepSuspended(true);
+                return true;
+
+            default:
+                return false;
         }
     }
 

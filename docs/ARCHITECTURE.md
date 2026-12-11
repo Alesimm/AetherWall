@@ -2,21 +2,21 @@
 
 Estado: **propuesta** (pendiente de aprobación, ver ADR-0001 a ADR-0007).
 
-## Estado del prototipo 0.0.2 frente a este diseño
+## Estado del prototipo 0.0.3 frente a este diseño
 
 El prototipo demuestra la idea con el mínimo de piezas. Diferencias con el diseño objetivo:
 
-| Diseño objetivo | Prototipo 0.0.2 |
+| Diseño objetivo | Prototipo 0.0.3 |
 |---|---|
-| `Engine.exe` (NativeAOT) y `App.exe` separados | **Un solo `AetherWall.exe`**: sin argumentos abre la interfaz; con `--engine` es el motor. Siguen siendo dos procesos, así que cerrar la ventana no detiene los fondos |
-| IPC por named pipe | La interfaz escribe `data\state.json` y el motor vigila ese archivo. El motor responde en `data\engine-status.json` con lo que no pudo mostrar (códec ausente, archivo dañado o desaparecido) |
-| Biblioteca en SQLite, almacén por contenido | `data\library.json` con rutas a los archivos originales (no se copian ni se modifican) |
-| Monitores por identificador estable | **Hecho**: ruta de interfaz del monitor (`EnumDisplayDevices` con `EDD_GET_DEVICE_INTERFACE_NAME`). Los ajustes de 0.0.1, guardados por nombre de dispositivo, se siguen entendiendo |
-| 12 módulos | 3 proyectos: `AetherWall.Core` (lógica pura, con tests), `AetherWall.Engine` (Win32, composición, vídeo, pausa, bandeja), `AetherWall.App` (WinUI 3) |
-| Renderizador `AnimatedImage` (GIF/WebP) | GIF: fotogramas en superficies de GPU y un temporizador (ADR-0010). WebP animado: solo el primer fotograma |
-| Política de pausa por perfiles | Un modo global: nunca, solo pantalla completa, o cuando las ventanas tapan el escritorio (ADR-0011) |
+| `Engine.exe` (NativeAOT) y `App.exe` separados | **Un solo `AetherWall.exe`**: sin argumentos abre la interfaz; con `--engine` es el motor. Código del motor preparado para NativeAOT (pendiente instalar Build Tools C++) |
+| IPC por named pipe | **Hecho**: pipe por usuario (`PipeOptions.CurrentUserOnly`) con JSON con longitud prefijada (`CoreJsonContext`) para recarga instantánea y estado en vivo; `state.json` + `FileSystemWatcher` quedan como persistencia y respaldo (ADR-0013) |
+| Biblioteca en SQLite, almacén por contenido | **SQLite (`data\library.db`, modo WAL)** con colecciones y migración automática desde `library.json`; todavía referencia rutas originales sin copiar archivos (ADR-0013) |
+| Monitores por identificador estable | **Hecho**: ruta de interfaz del monitor (`EnumDisplayDevices` con `EDD_GET_DEVICE_INTERFACE_NAME`), refresco dinámico en la UI y ajustes opcionales por pantalla |
+| 12 módulos | 3 proyectos: `AetherWall.Core` (lógica pura, SQLite, IPC, con tests), `AetherWall.Engine` (Win32, composición, vídeo, GIF/WebP animado, pausa + suspensión profunda, EcoQoS, bandeja), `AetherWall.App` (WinUI 3) |
+| Renderizador `AnimatedImage` (GIF/WebP) | **Hecho**: GIF y WebP animado (demultiplexor RIFF `VP8X`/`ANIM`/`ANMF` + WIC) con caché de fotogramas en GPU acotada por perfil y liberación en suspensión profunda (ADR-0010, ADR-0013) |
+| Política de pausa por perfiles | **Hecho**: perfiles `Eco` (10 s), `Equilibrado` (30 s) y `Alto rendimiento` (120 s) con suspensión profunda y EcoQoS, más pausa global o por monitor (ADR-0011, ADR-0013) |
 | Inicio automático con el instalador | Opción en la app, valor en `HKCU\...\Run` (ADR-0012) |
-| Fondos web, shaders, descargas, plugins | No incluidos |
+| Fondos web, shaders, descargas, plugins | No incluidos (siguientes hitos M4+) |
 
 ## Principios
 

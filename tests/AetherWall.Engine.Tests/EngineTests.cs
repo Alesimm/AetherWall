@@ -429,3 +429,173 @@ public sealed class MonitorTests
         Assert.Equal(first, second);
     }
 }
+
+public sealed class AnimatedWebpTests : TempFolderTests
+{
+    /// <summary>
+    /// Encodes a valid solid-colour lossless WebP bitstream (VP8L chunk payload) using 1-symbol canonical
+    /// Huffman codes, so tests can assemble real animated WebP files without external encoders or binary fixtures.
+    /// </summary>
+    private static byte[] EncodeSolidVp8LPayload(int width, int height, Bgra colour)
+    {
+        var bits = new List<bool>();
+        void Put(int value, int count)
+        {
+            for (var i = 0; i < count; i++)
+            {
+                bits.Add(((value >> i) & 1) != 0);
+            }
+        }
+
+        Put(0x2F, 8);          // VP8L signature
+        Put(width - 1, 14);
+        Put(height - 1, 14);
+        Put(colour.A < 255 ? 1 : 0, 1); // alpha_is_used
+        Put(0, 3);             // version = 0
+        Put(0, 1);             // no transforms
+        Put(0, 1);             // no color cache
+        Put(0, 1);             // no meta Huffman codes
+
+        // 5 prefix code groups: Green, Red, Blue, Alpha, Distance. Each is a simple 1-symbol tree.
+        void PutSingleSymbol(int symbol)
+        {
+            Put(1, 1); // is_simple_code = 1
+            Put(0, 1); // num_symbols - 1 = 0 (1 symbol)
+            if (symbol <= 1)
+            {
+                Put(0, 1); // is_first_8bits = 0 (1-bit symbol)
+                Put(symbol, 1);
+            }
+            else
+            {
+                Put(1, 1); // is_first_8bits = 1 (8-bit symbol)
+                Put(symbol, 8);
+            }
+        }
+
+        PutSingleSymbol(colour.G);
+        PutSingleSymbol(colour.R);
+        PutSingleSymbol(colour.B);
+        PutSingleSymbol(colour.A);
+        PutSingleSymbol(0); // distance (unused)
+
+        // All 5 trees have 1 symbol => 0 bits per pixel!
+        var bytes = new byte[(bits.Count + 7) / 8];
+        for (var i = 0; i < bits.Count; i++)
+        {
+            if (bits[i])
+            {
+                bytes[i / 8] |= (byte)(1 << (i % 8));
+            }
+        }
+
+        return bytes;
+    }
+
+    private static byte[] BuildAnimatedWebp(int canvasWidth, int canvasHeight,
+        params (int Left, int Top, int Width, int Height, Bgra Colour, int DurationMs, bool Dispose, bool NoBlend)[] frames)
+    {
+        using var body = new MemoryStream();
+        void WriteTag(string tag) => body.Write(System.Text.Encoding.ASCII.GetBytes(tag));
+        void WriteU32(uint v)
+        {
+            Span<byte> b = stackalloc byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(b, v);
+            body.Write(b);
+        }
+
+        void WriteU24(int v)
+        {
+            body.WriteByte((byte)(v & 0xFF));
+            body.WriteByte((byte)((v >> 8) & 0xFF));
+            body.WriteByte((byte)((v >> 16) & 0xFF));
+        }
+
+        WriteTag("WEBP");
+
+        // VP8X chunk (10 bytes): animation (0x02) + alpha (0x10)
+        WriteTag("VP8X");
+        WriteU32(10);
+        body.WriteByte(0x12);
+        body.Write([0, 0, 0]);
+        WriteU24(canvasWidth - 1);
+        WriteU24(canvasHeight - 1);
+
+        // ANIM chunk (6 bytes): transparent background, infinite loop
+        WriteTag("ANIM");
+        WriteU32(6);
+        WriteU32(0);
+        body.Write([0, 0]);
+
+        foreach (var f in frames)
+        {
+            var vp8l = EncodeSolidVp8LPayload(f.Width, f.Height, f.Colour);
+            var vp8lPad = vp8l.Length & 1;
+            var anmfSize = 16 + 8 + vp8l.Length + vp8lPad;
+
+            WriteTag("ANMF");
+            WriteU32((uint)anmfSize);
+            WriteU24(f.Left / 2);
+            WriteU24(f.Top / 2);
+            WriteU24(f.Width - 1);
+            WriteU24(f.Height - 1);
+            WriteU24(f.DurationMs);
+            body.WriteByte((byte)((f.Dispose ? 1 : 0) | (f.NoBlend ? 2 : 0)));
+
+            WriteTag("VP8L");
+            WriteU32((uint)vp8l.Length);
+            body.Write(vp8l);
+            if (vp8lPad == 1)
+            {
+                body.WriteByte(0);
+            }
+
+            if ((anmfSize & 1) == 1)
+            {
+                body.WriteByte(0);
+            }
+        }
+
+        var payload = body.ToArray();
+        var riff = new byte[8 + payload.Length];
+        System.Text.Encoding.ASCII.GetBytes("RIFF").CopyTo(riff, 0);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(riff.AsSpan(4, 4), (uint)payload.Length);
+        payload.CopyTo(riff, 8);
+        return riff;
+    }
+
+    [Fact]
+    public async Task Animated_webp_demuxes_decodes_and_composites_frames_with_disposal()
+    {
+        var path = Path.Combine(Dir, "anim.webp");
+        var bytes = BuildAnimatedWebp(8, 8,
+            (0, 0, 8, 8, Bgra.Red, 60, false, true),
+            (2, 2, 4, 4, Bgra.Green, 120, true, false),
+            (0, 0, 2, 2, Bgra.Blue, 0, false, true));
+        await File.WriteAllBytesAsync(path, bytes, TestContext.Current.CancellationToken);
+
+        var anim = await WebpAnimatedImage.TryOpenAsync(path, TestContext.Current.CancellationToken);
+        Assert.NotNull(anim);
+        Assert.Equal((8, 8, 3), (anim.Width, anim.Height, anim.FrameCount));
+
+        Assert.Equal(TimeSpan.FromMilliseconds(60), await anim.RenderNextAsync());
+        Assert.Equal(Bgra.Red, Bgra.At(anim.Canvas, 8, 0, 0));
+        Assert.Equal(Bgra.Red, Bgra.At(anim.Canvas, 8, 4, 4));
+
+        Assert.Equal(TimeSpan.FromMilliseconds(120), await anim.RenderNextAsync());
+        Assert.Equal(Bgra.Green, Bgra.At(anim.Canvas, 8, 2, 2));
+        Assert.Equal(Bgra.Red, Bgra.At(anim.Canvas, 8, 0, 0));
+
+        // Frame 3: duration 0 -> 100 ms default; green patch from frame 2 was disposed to transparent.
+        Assert.Equal(TimeSpan.FromMilliseconds(100), await anim.RenderNextAsync());
+        Assert.Equal(Bgra.Blue, Bgra.At(anim.Canvas, 8, 0, 0));
+        Assert.Equal(Bgra.Clear, Bgra.At(anim.Canvas, 8, 2, 2));
+        Assert.Equal(Bgra.Red, Bgra.At(anim.Canvas, 8, 7, 7));
+    }
+
+    [Fact]
+    public void Non_animated_webp_returns_null()
+    {
+        Assert.Null(WebpAnimatedImage.TryParse("not a webp"u8.ToArray()));
+    }
+}

@@ -7,12 +7,15 @@ using Windows.UI.Composition;
 namespace AetherWall.Engine;
 
 /// <summary>
-/// The engine: one thread, one message loop. It shows what state.json says, pauses when nobody can see
-/// it, and exits by itself when there is nothing left to show.
+/// The engine: one thread, one message loop. It shows what state.json says, pauses and deep-suspends
+/// when nobody can see it, serves IPC requests over a per-user named pipe, and exits by itself when
+/// there is nothing left to show.
 /// </summary>
 internal sealed unsafe class EngineApp
 {
     private const uint ReloadMessage = Native.WM_APP + 2;
+    private const uint SetPausedMessage = Native.WM_APP + 3;
+    private const uint ShutdownMessage = Native.WM_APP + 4;
     private const nuint PollTimer = 1, ReloadTimer = 2, ReattachTimer = 3, TrimTimer = 4;
     private const uint PollIntervalMs = 500;
     private const int MaxAttachAttempts = 60; // x 2 s: Explorer can take a while to come up right after signing in
@@ -23,20 +26,26 @@ internal sealed unsafe class EngineApp
     private readonly DesktopHost _host = new();
     private readonly Dictionary<string, WallpaperWindow> _windows = new(StringComparer.OrdinalIgnoreCase);
     private readonly uint _taskbarCreated = Native.RegisterWindowMessageW("TaskbarCreated");
+    private readonly Stopwatch _clock = Stopwatch.StartNew();
+    private readonly Lock _snapshotLock = new();
 
     private AppState _state = new();
     private IReadOnlyList<MonitorInfo> _monitors = [];
     private Compositor? _compositor;
     private ImageSurfaceFactory? _surfaces;
     private TrayIcon? _tray;
+    private IpcServer? _ipc;
     private nint _hwnd;
     private bool _userPaused, _locked, _displayOff, _suspended;
     private int _attachAttempts;
     private string _lastStatus = string.Empty;
     private readonly Dictionary<string, EngineProblem> _missingFiles = new(StringComparer.OrdinalIgnoreCase);
+    private IpcResponse _statusSnapshot = new(true);
 
     public void Run()
     {
+        ProcessTuning.ApplyBackgroundPriority();
+
         var dispatcherQueue = CompositionInterop.EnsureDispatcherQueue();
         _compositor = new Compositor();
         _surfaces = new ImageSurfaceFactory(_compositor);
@@ -44,11 +53,10 @@ internal sealed unsafe class EngineApp
         // Hidden top-level window: receives broadcasts (display change, Explorer restart), timers and tray clicks.
         _hwnd = WindowClass.Create("AetherWall Engine", Native.WS_EX_TOOLWINDOW, Native.WS_POPUP, 0, 0, 0, 0, OnMessage);
         _tray = new TrayIcon(_hwnd);
+        _ipc = new IpcServer(AppPaths.PipeName, HandleIpc);
 
         Native.WTSRegisterSessionNotification(_hwnd, 0 /* this session only */);
         var powerNotification = Native.RegisterPowerSettingNotification(_hwnd, ConsoleDisplayState, 0);
-        // Told by Windows (not by the other program) when a window comes to the front, is minimized or restored,
-        // or stops being moved. Maximizing with the title-bar button raises none of these: the timer catches it.
         Native.WinEventProc windowsChanged = (_, eventId, _, _, _, _, _) =>
         {
             if (eventId is Native.EVENT_SYSTEM_FOREGROUND or Native.EVENT_SYSTEM_MOVESIZEEND
@@ -79,6 +87,7 @@ internal sealed unsafe class EngineApp
             Native.DispatchMessageW(msg);
         }
 
+        _ipc.Dispose();
         foreach (var window in _windows.Values)
         {
             window.Dispose();
@@ -94,15 +103,44 @@ internal sealed unsafe class EngineApp
         _surfaces.Dispose();
         _compositor.Dispose();
         Marshal.Release(dispatcherQueue);
-        WriteStatus(); // the windows are gone; a file that could not be found is still worth telling the app about
+        WriteStatus();
         Log.Info("Engine stopped");
+    }
+
+    private IpcResponse HandleIpc(IpcRequest request)
+    {
+        switch (request.Command)
+        {
+            case IpcCommands.Ping:
+                return new IpcResponse(true);
+
+            case IpcCommands.Reload:
+                Native.PostMessageW(_hwnd, ReloadMessage, 1, 0); // wParam=1 => immediate reconcile
+                return new IpcResponse(true);
+
+            case IpcCommands.Status:
+                lock (_snapshotLock)
+                {
+                    return _statusSnapshot with { WorkingSetBytes = Environment.WorkingSet };
+                }
+
+            case IpcCommands.SetPaused:
+                Native.PostMessageW(_hwnd, SetPausedMessage, request.Paused == true ? 1u : 0u, 0);
+                return new IpcResponse(true);
+
+            case IpcCommands.Shutdown:
+                Native.PostMessageW(_hwnd, ShutdownMessage, 0, 0);
+                return new IpcResponse(true);
+
+            default:
+                return new IpcResponse(false, Error: $"Unknown command '{request.Command}'.");
+        }
     }
 
     private nint? OnMessage(nint hwnd, uint message, nuint wParam, nint lParam)
     {
         if (message == _taskbarCreated)
         {
-            // Explorer restarted: our child windows died with the old desktop. Give it a moment, then rebuild.
             Log.Info("Explorer restarted");
             Native.SetTimer(_hwnd, ReattachTimer, 2000, 0);
             return 0;
@@ -111,9 +149,30 @@ internal sealed unsafe class EngineApp
         switch (message)
         {
             case ReloadMessage:
+                if (wParam == 1)
+                {
+                    Native.KillTimer(_hwnd, ReloadTimer);
+                    Reconcile();
+                }
+                else
+                {
+                    Native.SetTimer(_hwnd, ReloadTimer, 120u, 0);
+                }
+
+                return 0;
+
+            case SetPausedMessage:
+                _userPaused = wParam != 0;
+                RefreshPause();
+                return 0;
+
+            case ShutdownMessage:
+                Native.PostQuitMessage(0);
+                return 0;
+
             case Native.WM_DISPLAYCHANGE:
-            case Native.WM_SETTINGCHANGE when wParam == Native.SPI_SETWORKAREA: // taskbar moved, resized or auto-hidden
-                Native.SetTimer(_hwnd, ReloadTimer, message == ReloadMessage ? 120u : 800u, 0); // debounce
+            case Native.WM_SETTINGCHANGE when wParam == Native.SPI_SETWORKAREA:
+                Native.SetTimer(_hwnd, ReloadTimer, 800u, 0);
                 return 0;
 
             case Native.WM_TIMER when wParam == ReloadTimer:
@@ -122,9 +181,8 @@ internal sealed unsafe class EngineApp
                 return 0;
 
             case Native.WM_TIMER when wParam == TrimTimer:
-                // Loading is over (decoded images are on the GPU now): hand the leftover memory back to Windows.
                 Native.KillTimer(_hwnd, TrimTimer);
-                GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+                ProcessTuning.TrimMemory();
                 return 0;
 
             case Native.WM_TIMER when wParam == ReattachTimer:
@@ -140,7 +198,6 @@ internal sealed unsafe class EngineApp
                 }
                 else if (_surfaces!.IsDeviceLost)
                 {
-                    // GPU driver restarted or updated: image surfaces are gone, build them again.
                     Log.Warn("Graphics device lost; rebuilding");
                     _surfaces.Reset();
                     Reattach();
@@ -250,7 +307,7 @@ internal sealed unsafe class EngineApp
         }
         else if (++_attachAttempts < MaxAttachAttempts)
         {
-            Native.SetTimer(_hwnd, ReattachTimer, 2000, 0); // Explorer is not up yet (sign-in) or not back yet (restart)
+            Native.SetTimer(_hwnd, ReattachTimer, 2000, 0);
         }
         else
         {
@@ -265,6 +322,7 @@ internal sealed unsafe class EngineApp
         _state = _stateStore.Load();
         _monitors = Monitors.Enumerate();
         _missingFiles.Clear();
+        var preset = PerformancePreset.For(_state.Profile);
 
         var wanted = new Dictionary<string, WallpaperRequest>(StringComparer.OrdinalIgnoreCase);
         foreach (var monitor in _monitors)
@@ -276,7 +334,8 @@ internal sealed unsafe class EngineApp
 
             if (File.Exists(path))
             {
-                wanted[monitor.Id] = new WallpaperRequest(monitor, path, kind, _state.Fit);
+                var fit = _state.GetFit(monitor.Id);
+                wanted[monitor.Id] = new WallpaperRequest(monitor, path, kind, fit, preset.GifCacheBudgetBytes);
             }
             else
             {
@@ -287,11 +346,10 @@ internal sealed unsafe class EngineApp
 
         foreach (var (id, window) in _windows.ToArray())
         {
-            // A wallpaper is rebuilt when anything it was built from changes: the file, how it is placed,
-            // or the monitor's pixels. The work area is not part of that: it only matters for pausing.
             if (!wanted.TryGetValue(id, out var request)
                 || !string.Equals(request.Path, window.Request.Path, StringComparison.OrdinalIgnoreCase)
                 || request.Fit != window.Request.Fit
+                || request.GifCacheBudgetBytes != window.Request.GifCacheBudgetBytes
                 || request.Monitor.Bounds != window.Request.Monitor.Bounds
                 || !window.IsAlive)
             {
@@ -311,7 +369,7 @@ internal sealed unsafe class EngineApp
             try
             {
                 _windows[id] = new WallpaperWindow(_host, request, _compositor!, _surfaces!, _state.Muted, WriteStatus);
-                Log.Info($"Wallpaper on display {request.Monitor.ShortName}: {Path.GetFileName(request.Path)} ({request.Kind})");
+                Log.Info($"Wallpaper on display {request.Monitor.ShortName}: {Path.GetFileName(request.Path)} ({request.Kind}, {request.Fit})");
             }
             catch (Exception ex)
             {
@@ -335,30 +393,77 @@ internal sealed unsafe class EngineApp
 
     private void RefreshPause()
     {
-        // Looking at the other windows is only worth it when something on screen is moving.
-        var watch = _state.Pause != PauseMode.Never && !_userPaused && !_locked && !_displayOff && !_suspended
-            && _windows.Values.Any(w => w.IsAnimated);
-        IReadOnlyList<RectI> opaque = watch ? WindowWatcher.OpaqueWindows() : [];
+        var preset = PerformancePreset.For(_state.Profile);
+        var now = _clock.Elapsed;
 
+        var needsWindowWatch = !_userPaused && !_locked && !_displayOff && !_suspended
+            && _windows.Values.Any(w => w.IsAnimated && _state.GetPause(w.Request.Monitor.Id) != PauseMode.Never);
+        IReadOnlyList<RectI> opaque = needsWindowWatch ? WindowWatcher.OpaqueWindows() : [];
+
+        var anyDeepSuspendedJustNow = false;
         foreach (var window in _windows.Values)
         {
             var monitor = window.Request.Monitor;
-            window.SetPaused(PausePolicy.ShouldPause(new PauseInputs(
+            var pauseMode = _state.GetPause(monitor.Id);
+            var shouldPause = PausePolicy.ShouldPause(new PauseInputs(
                 UserPaused: _userPaused,
                 SessionLocked: _locked,
                 DisplayOff: _displayOff || _suspended,
-                HiddenByWindows: watch && PausePolicy.IsHidden(monitor.Bounds, monitor.WorkArea, opaque, _state.Pause))));
+                HiddenByWindows: needsWindowWatch && PausePolicy.IsHidden(monitor.Bounds, monitor.WorkArea, opaque, pauseMode)));
+
+            if (window.UpdatePowerState(shouldPause, now, preset.DeepSuspendAfter))
+            {
+                anyDeepSuspendedJustNow = true;
+            }
         }
+
+        if (anyDeepSuspendedJustNow)
+        {
+            Native.SetTimer(_hwnd, TrimTimer, 1500, 0);
+        }
+
+        var allIdle = !_windows.Values.Any(w => w.IsAnimated && w.PowerState == MonitorPowerState.Running);
+        var eco = preset.EcoQoS switch
+        {
+            EcoQoSMode.Always => true,
+            EcoQoSMode.WhenPaused => allIdle,
+            _ => false,
+        };
+        ProcessTuning.SetEcoQoS(eco);
+        UpdateStatusSnapshot();
+    }
+
+    private void UpdateStatusSnapshot()
+    {
+        var problems = CollectProblems();
+        var deepSuspended = _windows.Values.Count(w => w.PowerState == MonitorPowerState.DeepSuspended);
+        lock (_snapshotLock)
+        {
+            _statusSnapshot = new IpcResponse(
+                Ok: true,
+                Paused: _userPaused,
+                ActiveMonitors: _windows.Count,
+                DeepSuspendedMonitors: deepSuspended,
+                WorkingSetBytes: Environment.WorkingSet,
+                Problems: problems);
+        }
+    }
+
+    private List<EngineProblem> CollectProblems()
+    {
+        var problems = new List<EngineProblem>();
+        problems.AddRange(_missingFiles.Values);
+        problems.AddRange(_windows.Values
+            .Where(w => w.Problem is not null)
+            .Select(w => new EngineProblem(w.Request.Monitor.ShortName, w.Request.Path, w.Problem!)));
+        return problems;
     }
 
     /// <summary>Tells the app what could not be shown. Written only when it changes.</summary>
     private void WriteStatus()
     {
-        var status = new EngineStatus();
-        status.Problems.AddRange(_missingFiles.Values);
-        status.Problems.AddRange(_windows.Values
-            .Where(w => w.Problem is not null)
-            .Select(w => new EngineProblem(w.Request.Monitor.ShortName, w.Request.Path, w.Problem!)));
+        var status = new EngineStatus { Problems = CollectProblems() };
+        UpdateStatusSnapshot();
 
         var summary = string.Join('\n', status.Problems.Select(p => $"{p.Monitor}|{p.File}|{p.Message}"));
         if (summary == _lastStatus && File.Exists(_statusStore.Path))

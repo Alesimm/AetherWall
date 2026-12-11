@@ -92,7 +92,7 @@ internal static class StillImage
 /// to erase first. <see cref="RenderNextAsync"/> applies those rules and leaves the finished picture
 /// in <see cref="Canvas"/>.
 /// </summary>
-internal sealed class AnimatedImage
+internal sealed class AnimatedImage : IAnimatedFrames
 {
     private const int DisposeToBackground = 2, DisposeToPrevious = 3;
     private readonly BitmapDecoder _decoder;
