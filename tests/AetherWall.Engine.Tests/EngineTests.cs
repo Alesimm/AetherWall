@@ -564,9 +564,29 @@ public sealed class AnimatedWebpTests : TempFolderTests
         return riff;
     }
 
+    private static bool HasWicWebpCodec() =>
+        BitmapDecoder.GetDecoderInformationEnumerator().Any(d => d.CodecId == BitmapDecoder.WebpDecoderId);
+
+    [Fact]
+    public async Task Animated_webp_demuxes_container_without_external_codecs()
+    {
+        var path = Path.Combine(Dir, "anim.webp");
+        var bytes = BuildAnimatedWebp(8, 8,
+            (0, 0, 8, 8, Bgra.Red, 60, false, true),
+            (2, 2, 4, 4, Bgra.Green, 120, true, false),
+            (0, 0, 2, 2, Bgra.Blue, 0, false, true));
+        await File.WriteAllBytesAsync(path, bytes, TestContext.Current.CancellationToken);
+
+        var anim = await WebpAnimatedImage.TryOpenAsync(path, TestContext.Current.CancellationToken);
+        Assert.NotNull(anim);
+        Assert.Equal((8, 8, 3, 0), (anim.Width, anim.Height, anim.FrameCount, anim.NextIndex));
+    }
+
     [Fact]
     public async Task Animated_webp_demuxes_decodes_and_composites_frames_with_disposal()
     {
+        Assert.SkipWhen(!HasWicWebpCodec(), "Windows WebP Image Extension is not installed on this runner.");
+
         var path = Path.Combine(Dir, "anim.webp");
         var bytes = BuildAnimatedWebp(8, 8,
             (0, 0, 8, 8, Bgra.Red, 60, false, true),
