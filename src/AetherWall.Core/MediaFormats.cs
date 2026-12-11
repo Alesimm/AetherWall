@@ -7,7 +7,7 @@ public static class MediaFormats
         [".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp", ".avif", ".heic", ".tif", ".tiff"];
 
     public static IReadOnlyList<string> VideoExtensions { get; } =
-        [".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".wmv"];
+        [".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".wmv", ".mpeg", ".mpg", ".ts", ".m2ts", ".ogv", ".3gp"];
 
     public static IEnumerable<string> AllExtensions => ImageExtensions.Concat(VideoExtensions);
 

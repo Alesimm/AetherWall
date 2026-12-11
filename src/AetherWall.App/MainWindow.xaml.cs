@@ -330,7 +330,8 @@ public sealed partial class MainWindow : Window
             {
                 if (item is StorageFolder folder)
                 {
-                    paths.AddRange(Directory.EnumerateFiles(folder.Path).Where(p => MediaFormats.TryGetKind(p, out _)));
+                    var options = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true };
+                    paths.AddRange(Directory.EnumerateFiles(folder.Path, "*", options).Where(p => MediaFormats.TryGetKind(p, out _)));
                 }
                 else if (!string.IsNullOrEmpty(item.Path))
                 {

@@ -4,6 +4,16 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-11
+Corrección de fallos con fondos animados/vídeos de alta resolución, detección exacta de códecs y mejoras al importar carpetas.
+
+### Fixed
+- **GIF y WebP animados mayores que el monitor**: los fotogramas se reducen automáticamente al tamaño objetivo del monitor con promedio de área (`BgraResampler`) antes de subirlos a la GPU (en 4K → 1080p pasan de 33,2 MB a 7,9 MB por fotograma, cabiendo ~4× más fotogramas en la caché de GPU sin caer a decodificación lenta en CPU ni superar límites de textura D3D11).
+- **Errores silenciosos en imágenes/animaciones**: si `ImageRenderer.Present()` falla al crear o actualizar una superficie GPU, ahora informa del problema a la UI (`EngineNotice`) en lugar de quedar en negro solo en el log.
+- **Diagnóstico exacto del códec en vídeos sin imagen**: `VideoCodecProbe` inspecciona las cabeceras MP4/MOV (`stsd`) y MKV/WebM (EBML) sin dependencias externas; cuando un vídeo falla o abre en `0×0`, la app indica el códec real (p. ej. `HEVC (H.265)` o `AV1`) y limpia `NoPictureTimer` al recibir el tamaño válido.
+- **Arrastrar carpetas con subcarpetas**: al soltar una carpeta sobre la ventana ahora se recorren también sus subdirectorios.
+- **Más formatos de vídeo reconocidos**: añadidas las extensiones `.mpeg`, `.mpg`, `.ts`, `.m2ts`, `.ogv` y `.3gp`.
+
 ## [0.0.3] - 2026-12-11
 Tercer prototipo: cierre de mejoras del prototipo + arquitectura interna de Paso 3 (SQLite, colecciones, IPC, perfiles, suspensión profunda y WebP animado).
 

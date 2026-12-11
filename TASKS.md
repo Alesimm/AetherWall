@@ -76,6 +76,12 @@ Todo lo marcado se probó en el monitor secundario (1080p60) con material sinté
 - [x] Refresco automático de la lista de monitores en la app cuando cambian las pantallas con la ventana abierta
 - [x] 77 pruebas automáticas en verde (`Core.Tests` + `Engine.Tests`), compilación Release con `-warnaserror` sin avisos
 
+## Prototipo 0.0.4 (corrección de fallos en medios de alta resolución y diagnóstico)
+- [x] Escalado previo de fotogramas GIF/WebP animados mayores que la pantalla (`BgraResampler`, pruebas automáticas)
+- [x] Propagación de errores de `ImageRenderer.Present()` a la UI y limpieza de `NoPictureTimer` en `VideoRenderer`
+- [x] `VideoCodecProbe` para identificar códecs exactos en MP4/MOV/MKV/WebM cuando falta el decodificador (HEVC, AV1, etc., pruebas automáticas)
+- [x] Arrastre recursivo de carpetas y extensiones de vídeo ampliadas (`.mpeg`, `.mpg`, `.ts`, `.m2ts`, `.ogv`, `.3gp`)
+
 ## Implementado pero SIN probar a mano
 - [ ] Medir en escritorio interactivo la RAM/VRAM de vídeo 4K en suspensión profunda (`docs/BENCHMARKS.md`)
 - [ ] Icono y menú de la bandeja (requiere ratón: probar a mano)
