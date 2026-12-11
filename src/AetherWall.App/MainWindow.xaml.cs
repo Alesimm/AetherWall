@@ -40,9 +40,9 @@ public sealed partial class MainWindow : Window
 
     private static readonly Choice<PerformanceProfile>[] ProfileChoices =
     [
-        new("Eco (suspensión profunda tras 10 s)", PerformanceProfile.Eco),
-        new("Equilibrado (recomendado · 30 s)", PerformanceProfile.Balanced),
-        new("Alto rendimiento (suspensión tras 2 min)", PerformanceProfile.HighPerformance),
+        new("Eco (suspensión profunda tras 1 min)", PerformanceProfile.Eco),
+        new("Equilibrado (recomendado · tras 5 min)", PerformanceProfile.Balanced),
+        new("Alto rendimiento (sin suspensión profunda)", PerformanceProfile.HighPerformance),
     ];
 
     private readonly List<WallpaperItem> _all = [];

@@ -5,7 +5,9 @@ using AetherWall.Core;
 using AetherWall.Engine.Interop;
 using Windows.Graphics.Imaging;
 using Windows.Media.Core;
+using Windows.Media.Editing;
 using Windows.Media.Playback;
+using Windows.Storage;
 using Windows.UI.Composition;
 using Windows.UI.Composition.Desktop;
 
@@ -115,6 +117,8 @@ internal sealed class ImageRenderer : IWallpaperRenderer
     private CancellationTokenSource _stop = new();
     private CompositionDrawingSurface? _surface;   // the still, or the one surface reused while decoding as it plays
     private CompositionSurfaceBrush? _brush;
+    private CompositionDrawingSurface? _frozenSurface; // single frame kept visible during deep suspend
+    private CompositionSurfaceBrush? _frozenBrush;
     private List<CachedFrame>? _cache = [];        // null once the animation turned out not to fit the budget
     private long _cacheBytes;
     private bool _cachePlaying;                    // every frame is on the GPU: no decoder, just the timer
@@ -180,8 +184,9 @@ internal sealed class ImageRenderer : IWallpaperRenderer
         _deepSuspended = suspended;
         if (suspended)
         {
-            StopLoadingAndReleaseSurfaces();
-            Log.Info($"Animated image '{_name}' deep-suspended (GPU frame cache released)");
+            PreserveFrozenFrame();
+            StopLoadingAndReleaseSurfaces(keepFrozen: true);
+            Log.Info($"Animated image '{_name}' deep-suspended (GPU frame cache released; paused frame kept)");
         }
         else
         {
@@ -218,7 +223,7 @@ internal sealed class ImageRenderer : IWallpaperRenderer
 
     public void Dispose()
     {
-        StopLoadingAndReleaseSurfaces();
+        StopLoadingAndReleaseSurfaces(keepFrozen: false);
         try
         {
             _visuals.Dispose();
@@ -236,7 +241,41 @@ internal sealed class ImageRenderer : IWallpaperRenderer
         _ = Task.Run(() => LoadAsync(_path, token));
     }
 
-    private void StopLoadingAndReleaseSurfaces()
+    private void PreserveFrozenFrame()
+    {
+        if (_frozenSurface is not null)
+        {
+            return;
+        }
+
+        if (_cache is { Count: > 0 } && _cacheIndex < _cache.Count)
+        {
+            _frozenSurface = _cache[_cacheIndex].Surface;
+            _cache.RemoveAt(_cacheIndex);
+        }
+        else if (_surface is not null)
+        {
+            _frozenSurface = _surface;
+            _surface = null;
+        }
+
+        if (_frozenSurface is not null)
+        {
+            _frozenBrush = _compositor.CreateSurfaceBrush(_frozenSurface);
+            WallpaperVisuals.ApplyFit(_frozenBrush, _fit);
+            _visuals.Content.Brush = _frozenBrush;
+        }
+    }
+
+    private void ReleaseFrozenFrame()
+    {
+        _frozenBrush?.Dispose();
+        _frozenBrush = null;
+        _frozenSurface?.Dispose();
+        _frozenSurface = null;
+    }
+
+    private void StopLoadingAndReleaseSurfaces(bool keepFrozen)
     {
         _stop.Cancel();
         _resume.TrySetResult();
@@ -249,7 +288,12 @@ internal sealed class ImageRenderer : IWallpaperRenderer
 
         try
         {
-            _visuals.Content.Brush = null;
+            if (!keepFrozen)
+            {
+                _visuals.Content.Brush = null;
+                ReleaseFrozenFrame();
+            }
+
             DisposeCache();
             _brush?.Dispose();
             _brush = null;
@@ -513,10 +557,16 @@ internal sealed class ImageRenderer : IWallpaperRenderer
             _brush = _compositor.CreateSurfaceBrush(surface);
             WallpaperVisuals.ApplyFit(_brush, _fit);
             _visuals.Content.Brush = _brush;
+            ReleaseFrozenFrame();
         }
         else
         {
             _brush.Surface = surface;
+            if (!ReferenceEquals(_visuals.Content.Brush, _brush))
+            {
+                _visuals.Content.Brush = _brush;
+                ReleaseFrozenFrame();
+            }
         }
     }
 
@@ -547,13 +597,15 @@ internal sealed class ImageRenderer : IWallpaperRenderer
 
 /// <summary>
 /// Video: Media Foundation (through MediaPlayer) decodes on the GPU and hands frames straight to the
-/// Windows compositor (DWM). Supports deep suspend: after a long pause, the player and its GPU surface
-/// are disposed to free RAM/VRAM, and recreated at the saved playback position on resume.
+/// Windows compositor (DWM). Automatically falls back to LibMPV (<see cref="MpvVideoPlayer"/>) when
+/// Windows lacks the codec (such as HEVC/H.265 without the Store extension).
+/// Supports deep suspend without turning the wallpaper black by keeping a frozen paused frame until resumed.
 /// </summary>
 internal sealed class VideoRenderer : IWallpaperRenderer
 {
     public const uint VideoChangedMessage = Native.WM_APP + 21;
     public const uint VideoFailedMessage = Native.WM_APP + 22;
+    public const uint FrozenFrameMessage = Native.WM_APP + 23;
     private const nuint NoPictureTimer = 77;
     private readonly string _path;
     private readonly string _name;
@@ -562,11 +614,18 @@ internal sealed class VideoRenderer : IWallpaperRenderer
     private readonly FitMode _fit;
     private readonly nint _hwnd;
     private readonly Compositor _compositor;
+    private readonly ImageSurfaceFactory _surfaces;
     private readonly WallpaperVisuals _visuals;
     private readonly Action<string?> _reportProblem;
+    private readonly Lock _frozenLock = new();
     private MediaPlayer? _player;
     private MediaPlayerSurface? _surface;
     private CompositionSurfaceBrush? _brush;
+    private MpvVideoPlayer? _mpv;
+    private CompositionDrawingSurface? _frozenSurface;
+    private CompositionSurfaceBrush? _frozenBrush;
+    private byte[]? _pendingFrozenPixels;
+    private CancellationTokenSource? _frozenCts;
     private volatile string? _failure;
     private (int Width, int Height) _videoSize;
     private TimeSpan _savedPosition;
@@ -575,8 +634,8 @@ internal sealed class VideoRenderer : IWallpaperRenderer
     private bool _deepSuspended;
     private bool _disposed;
 
-    public VideoRenderer(nint hwnd, Compositor compositor, string path, int width, int height, bool muted, FitMode fit,
-        Action<string?> reportProblem)
+    public VideoRenderer(nint hwnd, Compositor compositor, ImageSurfaceFactory surfaces, string path, int width, int height,
+        bool muted, FitMode fit, Action<string?> reportProblem)
     {
         _path = path;
         _name = Path.GetFileName(path);
@@ -585,6 +644,7 @@ internal sealed class VideoRenderer : IWallpaperRenderer
         _fit = fit;
         _hwnd = hwnd;
         _compositor = compositor;
+        _surfaces = surfaces;
         _muted = muted;
         _reportProblem = reportProblem;
         _visuals = new WallpaperVisuals(hwnd, compositor);
@@ -602,6 +662,12 @@ internal sealed class VideoRenderer : IWallpaperRenderer
         }
 
         _paused = paused;
+        if (_mpv is not null)
+        {
+            _mpv.SetPaused(paused);
+            return;
+        }
+
         ApplyPause();
     }
 
@@ -613,6 +679,12 @@ internal sealed class VideoRenderer : IWallpaperRenderer
         }
 
         _deepSuspended = suspended;
+        if (_mpv is not null)
+        {
+            _mpv.SetDeepSuspended(suspended);
+            return;
+        }
+
         if (suspended)
         {
             if (_player is not null)
@@ -627,8 +699,9 @@ internal sealed class VideoRenderer : IWallpaperRenderer
                 }
             }
 
-            ReleasePlayer();
-            Log.Info($"Video '{_name}' deep-suspended at {_savedPosition:mm\\:ss} (player released)");
+            StartFrozenFrameCapture(_savedPosition);
+            ReleasePlayer(keepFrozen: true);
+            Log.Info($"Video '{_name}' deep-suspended at {_savedPosition:mm\\:ss} (player released; frozen frame kept)");
         }
         else
         {
@@ -640,6 +713,12 @@ internal sealed class VideoRenderer : IWallpaperRenderer
     public void SetMuted(bool muted)
     {
         _muted = muted;
+        if (_mpv is not null)
+        {
+            _mpv.SetMuted(muted);
+            return;
+        }
+
         if (_player is not null)
         {
             _player.IsMuted = muted;
@@ -648,6 +727,11 @@ internal sealed class VideoRenderer : IWallpaperRenderer
 
     public nint? HandleMessage(nint hwnd, uint message, nuint wParam, nint lParam)
     {
+        if (_mpv is not null && _mpv.HandleMessage(message) is { } mpvResult)
+        {
+            return mpvResult;
+        }
+
         switch (message)
         {
             case VideoChangedMessage:
@@ -679,7 +763,16 @@ internal sealed class VideoRenderer : IWallpaperRenderer
                 OnVideoSize(opened: wParam == 1);
                 return 0;
 
+            case FrozenFrameMessage:
+                PresentFrozenFrame();
+                return 0;
+
             case VideoFailedMessage:
+                if (_mpv is null && SwitchToMpvFallback("MediaFailed"))
+                {
+                    return 0;
+                }
+
                 if (_failure is { } failure)
                 {
                     _reportProblem(failure);
@@ -689,8 +782,13 @@ internal sealed class VideoRenderer : IWallpaperRenderer
 
             case Native.WM_TIMER when wParam == NoPictureTimer:
                 Native.KillTimer(hwnd, NoPictureTimer);
-                if (_videoSize == default && _failure is null && !_deepSuspended)
+                if (_videoSize == default && _failure is null && !_deepSuspended && _mpv is null)
                 {
+                    if (SwitchToMpvFallback("NoPicture"))
+                    {
+                        return 0;
+                    }
+
                     var codec = VideoCodecProbe.Inspect(_path);
                     var detail = codec is not null
                         ? $"usa el códec {codec.Name}, pero Windows no tiene instalado el decodificador correspondiente."
@@ -711,7 +809,12 @@ internal sealed class VideoRenderer : IWallpaperRenderer
     public void Dispose()
     {
         _disposed = true;
-        ReleasePlayer();
+        _frozenCts?.Cancel();
+        _frozenCts?.Dispose();
+        _frozenCts = null;
+        _mpv?.Dispose();
+        _mpv = null;
+        ReleasePlayer(keepFrozen: false);
         try
         {
             _visuals.Dispose();
@@ -720,6 +823,36 @@ internal sealed class VideoRenderer : IWallpaperRenderer
         {
             Log.Warn($"Video cleanup '{_name}': {ex.Message}");
         }
+    }
+
+    private bool SwitchToMpvFallback(string reason)
+    {
+        if (_disposed || _deepSuspended || !MpvVideoPlayer.IsAvailable)
+        {
+            return false;
+        }
+
+        Log.Info($"Switching '{_name}' to LibMPV fallback ({reason})");
+        _failure = null;
+        ReleasePlayer(keepFrozen: true);
+        _mpv = new MpvVideoPlayer(
+            _hwnd,
+            _compositor,
+            _surfaces,
+            _visuals,
+            _path,
+            _width,
+            _height,
+            _muted,
+            _paused,
+            _fit,
+            onReady: () =>
+            {
+                ReleaseFrozenFrame();
+                _reportProblem(null);
+            },
+            onFailed: msg => _reportProblem(msg));
+        return true;
     }
 
     private void CreatePlayer()
@@ -760,24 +893,35 @@ internal sealed class VideoRenderer : IWallpaperRenderer
             _player = player;
             _surface = surface;
             _brush = brush;
-            _visuals.Content.Brush = brush;
+            if (_frozenBrush is null)
+            {
+                _visuals.Content.Brush = brush;
+            }
         }
         catch (Exception ex) when (ex is COMException or UriFormatException or InvalidOperationException)
         {
             player.Dispose();
             Log.Error($"Cannot initialize video '{_name}'", ex);
-            _failure = $"No se puede abrir «{_name}».";
-            _reportProblem(_failure);
+            if (!SwitchToMpvFallback("InitException"))
+            {
+                _failure = $"No se puede abrir «{_name}».";
+                _reportProblem(_failure);
+            }
         }
     }
 
-    private void ReleasePlayer()
+    private void ReleasePlayer(bool keepFrozen)
     {
         Native.KillTimer(_hwnd, NoPictureTimer);
         try
         {
             _player?.Pause();
-            _visuals.Content.Brush = null;
+            if (!keepFrozen)
+            {
+                _visuals.Content.Brush = null;
+                ReleaseFrozenFrame();
+            }
+
             _brush?.Dispose();
             _brush = null;
             _surface?.Dispose();
@@ -789,6 +933,100 @@ internal sealed class VideoRenderer : IWallpaperRenderer
         {
             Log.Warn($"Video release '{_name}': {ex.Message}");
         }
+    }
+
+    private void StartFrozenFrameCapture(TimeSpan position)
+    {
+        if (_frozenSurface is not null)
+        {
+            return;
+        }
+
+        _frozenCts?.Cancel();
+        _frozenCts?.Dispose();
+        _frozenCts = new CancellationTokenSource();
+        var token = _frozenCts.Token;
+        _ = Task.Run(() => CaptureFrozenFrameAsync(position, token), token);
+    }
+
+    private async Task CaptureFrozenFrameAsync(TimeSpan position, CancellationToken ct)
+    {
+        try
+        {
+            var file = await StorageFile.GetFileFromPathAsync(_path);
+            if (ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var clip = await MediaClip.CreateFromFileAsync(file);
+            if (ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var comp = new MediaComposition();
+            comp.Clips.Add(clip);
+            using var thumb = await comp.GetThumbnailAsync(position, _width, _height, VideoFramePrecision.NearestKeyFrame);
+            if (ct.IsCancellationRequested || thumb is null)
+            {
+                return;
+            }
+
+            var decoder = await BitmapDecoder.CreateAsync(thumb);
+            var pixels = await StillImage.RenderAsync(decoder, _width, _height, _fit).ConfigureAwait(false);
+            if (ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            lock (_frozenLock)
+            {
+                _pendingFrozenPixels = pixels;
+            }
+
+            Native.PostMessageW(_hwnd, FrozenFrameMessage, 0, 0);
+        }
+        catch (Exception)
+        {
+            // Best effort only: if Windows cannot snapshot the file, deep suspend still saves memory.
+        }
+    }
+
+    private void PresentFrozenFrame()
+    {
+        byte[]? pixels;
+        lock (_frozenLock)
+        {
+            (pixels, _pendingFrozenPixels) = (_pendingFrozenPixels, null);
+        }
+
+        if (pixels is null || _disposed || (!_deepSuspended && _videoSize != default))
+        {
+            return;
+        }
+
+        try
+        {
+            ReleaseFrozenFrame();
+            _frozenSurface = _surfaces.CreateSurface(pixels, _width, _height);
+            _frozenBrush = _compositor.CreateSurfaceBrush(_frozenSurface);
+            _frozenBrush.Stretch = CompositionStretch.Fill;
+            _visuals.Content.Brush = _frozenBrush;
+        }
+        catch (Exception ex) when (ex is COMException or ObjectDisposedException or InvalidOperationException)
+        {
+            Log.Warn($"Frozen frame '{_name}': {ex.Message}");
+        }
+    }
+
+    private void ReleaseFrozenFrame()
+    {
+        _frozenCts?.Cancel();
+        _frozenBrush?.Dispose();
+        _frozenBrush = null;
+        _frozenSurface?.Dispose();
+        _frozenSurface = null;
     }
 
     private void ApplyPause()
@@ -842,6 +1080,12 @@ internal sealed class VideoRenderer : IWallpaperRenderer
         var (surfaceWidth, surfaceHeight) = ((int)Math.Round(videoWidth * scale), (int)Math.Round(videoHeight * scale));
         _player.SetSurfaceSize(new Windows.Foundation.Size(surfaceWidth, surfaceHeight));
 
+        if (_brush is not null && !ReferenceEquals(_visuals.Content.Brush, _brush))
+        {
+            _visuals.Content.Brush = _brush;
+        }
+
+        ReleaseFrozenFrame();
         _reportProblem(null);
         Log.Info($"Video ready: {_name} {videoWidth}x{videoHeight} -> surface {surfaceWidth}x{surfaceHeight} -> {_width}x{_height} ({_fit})");
     }

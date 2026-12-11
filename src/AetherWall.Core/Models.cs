@@ -62,17 +62,17 @@ public sealed record PerformancePreset(
     public static PerformancePreset For(PerformanceProfile profile) => profile switch
     {
         PerformanceProfile.Eco => new(
-            DeepSuspendAfter: TimeSpan.FromSeconds(10),
+            DeepSuspendAfter: TimeSpan.FromSeconds(60),
             EcoQoS: EcoQoSMode.Always,
             GifCacheBudgetBytes: 128L * 1024 * 1024,
             RecommendedPause: PauseMode.Covered),
         PerformanceProfile.HighPerformance => new(
-            DeepSuspendAfter: TimeSpan.FromSeconds(120),
+            DeepSuspendAfter: Timeout.InfiniteTimeSpan,
             EcoQoS: EcoQoSMode.Never,
             GifCacheBudgetBytes: 384L * 1024 * 1024,
             RecommendedPause: PauseMode.Fullscreen),
         _ => new(
-            DeepSuspendAfter: TimeSpan.FromSeconds(30),
+            DeepSuspendAfter: TimeSpan.FromMinutes(5),
             EcoQoS: EcoQoSMode.WhenPaused,
             GifCacheBudgetBytes: 384L * 1024 * 1024,
             RecommendedPause: PauseMode.Covered),

@@ -76,6 +76,10 @@ Todo lo marcado se probó en el monitor secundario (1080p60) con material sinté
 - [x] Refresco automático de la lista de monitores en la app cuando cambian las pantallas con la ventana abierta
 - [x] 77 pruebas automáticas en verde (`Core.Tests` + `Engine.Tests`), compilación Release con `-warnaserror` sin avisos
 
+## Prototipo 0.0.5 (reproducción HEVC/H.265 con LibMPV y suspensión profunda con fotograma congelado)
+- [x] Respaldo automático con `MpvVideoPlayer` (`Endpne.LibMPV.Windows`, LGPL-2.1) cuando Media Foundation falla por códec ausente (HEVC/H.265, 10-bit, etc.), con decodificación hardware `auto-copy` sobre `Windows.UI.Composition` (pruebas automáticas)
+- [x] Umbrales conservadores de suspensión profunda (`Eco` 60 s, `Equilibrado` 5 min, `Alto rendimiento` desactivada) y retención del fotograma pausado congelado al suspender y reanudar (pruebas automáticas). ADR-0014
+
 ## Prototipo 0.0.4 (corrección de fallos en medios de alta resolución y diagnóstico)
 - [x] Escalado previo de fotogramas GIF/WebP animados mayores que la pantalla (`BgraResampler`, pruebas automáticas)
 - [x] Propagación de errores de `ImageRenderer.Present()` a la UI y limpieza de `NoPictureTimer` en `VideoRenderer`

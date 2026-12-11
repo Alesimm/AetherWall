@@ -28,7 +28,11 @@ public sealed class DeepSuspendTracker
         }
 
         _pausedSince ??= now;
-        if (deepSuspendAfter <= TimeSpan.Zero || now - _pausedSince.Value >= deepSuspendAfter)
+        if (deepSuspendAfter < TimeSpan.Zero)
+        {
+            State = MonitorPowerState.Paused;
+        }
+        else if (deepSuspendAfter == TimeSpan.Zero || now - _pausedSince.Value >= deepSuspendAfter)
         {
             State = MonitorPowerState.DeepSuspended;
         }

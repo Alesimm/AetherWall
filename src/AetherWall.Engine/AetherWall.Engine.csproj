@@ -9,6 +9,14 @@
   <ItemGroup>
     <!-- Direct3D 11 bindings: uploads still images to the GPU so the desktop compositor can show them. -->
     <PackageReference Include="Vortice.Direct3D11" />
+    <!-- Fallback video decoder/player (LGPL-2.1) for codecs Windows Media Foundation lacks (e.g. HEVC/H.265). -->
+    <PackageReference Include="Endpne.LibMPV.Windows" GeneratePathProperty="true" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('$(PkgEndpne_LibMPV_Windows)\build\x64\libmpv-2.dll')">
+    <Content Include="$(PkgEndpne_LibMPV_Windows)\build\x64\libmpv-2.dll">
+      <Link>libmpv\win-x64\libmpv-2.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AetherWall.Engine.Tests" />

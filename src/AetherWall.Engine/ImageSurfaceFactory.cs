@@ -22,20 +22,21 @@ internal sealed unsafe class ImageSurfaceFactory(Compositor compositor) : IDispo
 
     public bool IsDeviceLost => _device is not null && _device.DeviceRemovedReason.Failure;
 
-    /// <summary>Creates a surface of exactly width x height and fills it with premultiplied BGRA pixels.</summary>
-    public CompositionDrawingSurface CreateSurface(byte[] bgraPixels, int width, int height)
+    /// <summary>Creates a surface of exactly width x height and fills it with BGRA pixels.</summary>
+    public CompositionDrawingSurface CreateSurface(byte[] bgraPixels, int width, int height, bool opaque = false)
     {
-        var surface = CreateSurface(width, height);
+        var surface = CreateSurface(width, height, opaque);
         Upload(surface, bgraPixels, width, height);
         return surface;
     }
 
-    /// <summary>Creates an empty (transparent) surface of exactly width x height.</summary>
-    public CompositionDrawingSurface CreateSurface(int width, int height)
+    /// <summary>Creates an empty surface of exactly width x height.</summary>
+    public CompositionDrawingSurface CreateSurface(int width, int height, bool opaque = false)
     {
         EnsureDevice();
         return _graphicsDevice!.CreateDrawingSurface(new Windows.Foundation.Size(width, height),
-            DirectXPixelFormat.B8G8R8A8UIntNormalized, DirectXAlphaMode.Premultiplied);
+            DirectXPixelFormat.B8G8R8A8UIntNormalized,
+            opaque ? DirectXAlphaMode.Ignore : DirectXAlphaMode.Premultiplied);
     }
 
     /// <summary>Replaces the whole content of a surface with premultiplied BGRA pixels. Engine thread only.</summary>
