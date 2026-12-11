@@ -564,8 +564,33 @@ public sealed class AnimatedWebpTests : TempFolderTests
         return riff;
     }
 
-    private static bool HasWicWebpCodec() =>
-        BitmapDecoder.GetDecoderInformationEnumerator().Any(d => d.CodecId == BitmapDecoder.WebpDecoderId);
+    private static async Task<bool> CanDecodeWebpWithWicAsync()
+    {
+        try
+        {
+            var vp8l = EncodeSolidVp8LPayload(1, 1, Bgra.Red);
+            var riff = new byte[12 + 8 + vp8l.Length + (vp8l.Length & 1)];
+            "RIFF"u8.CopyTo(riff);
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(riff.AsSpan(4, 4), (uint)(riff.Length - 8));
+            "WEBP"u8.CopyTo(riff.AsSpan(8, 4));
+            "VP8L"u8.CopyTo(riff.AsSpan(12, 4));
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(riff.AsSpan(16, 4), (uint)vp8l.Length);
+            vp8l.CopyTo(riff, 20);
+
+            using var stream = new InMemoryRandomAccessStream();
+            var writer = new DataWriter(stream);
+            writer.WriteBytes(riff);
+            await writer.StoreAsync();
+            writer.DetachStream();
+            stream.Seek(0);
+            _ = await BitmapDecoder.CreateAsync(stream);
+            return true;
+        }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            return false;
+        }
+    }
 
     [Fact]
     public async Task Animated_webp_demuxes_container_without_external_codecs()
@@ -585,7 +610,7 @@ public sealed class AnimatedWebpTests : TempFolderTests
     [Fact]
     public async Task Animated_webp_demuxes_decodes_and_composites_frames_with_disposal()
     {
-        Assert.SkipWhen(!HasWicWebpCodec(), "Windows WebP Image Extension is not installed on this runner.");
+        Assert.SkipWhen(!await CanDecodeWebpWithWicAsync(), "Windows WebP Image Extension is not usable on this runner.");
 
         var path = Path.Combine(Dir, "anim.webp");
         var bytes = BuildAnimatedWebp(8, 8,
