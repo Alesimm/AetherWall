@@ -20,7 +20,9 @@ public static class AppPaths
     public static string LogsDir => Path.Combine(Root, "logs");
     public static string StateFile => Path.Combine(DataDir, "state.json");
     public static string LibraryFile => Path.Combine(DataDir, "library.json");
+    public static string LibraryDbFile => Path.Combine(DataDir, "library.db");
     public static string StatusFile => Path.Combine(DataDir, "engine-status.json");
+    public static string PipeName => "AetherWall.Engine.Pipe" + InstanceSuffix;
 
     /// <summary>FNV-1a: string.GetHashCode changes on every run, this one does not.</summary>
     private static uint StableHash(string text)

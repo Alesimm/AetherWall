@@ -282,6 +282,31 @@ internal static unsafe class Native
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     public static extern nint GetModuleHandleW(string? name);
 
+    public const int ProcessPowerThrottling = 4;
+    public const uint PROCESS_POWER_THROTTLING_CURRENT_VERSION = 1;
+    public const uint PROCESS_POWER_THROTTLING_EXECUTION_SPEED = 0x1;
+    public const uint BELOW_NORMAL_PRIORITY_CLASS = 0x00004000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct PROCESS_POWER_THROTTLING_STATE
+    {
+        public uint Version;
+        public uint ControlMask;
+        public uint StateMask;
+    }
+
+    [DllImport("kernel32.dll")]
+    public static extern nint GetCurrentProcess();
+
+    [DllImport("kernel32.dll")]
+    public static extern bool SetPriorityClass(nint hProcess, uint dwPriorityClass);
+
+    [DllImport("kernel32.dll")]
+    public static extern bool SetProcessInformation(nint hProcess, int processInformationClass, void* processInformation, uint processInformationSize);
+
+    [DllImport("kernel32.dll")]
+    public static extern bool SetProcessWorkingSetSizeEx(nint hProcess, nint dwMinimumWorkingSetSize, nint dwMaximumWorkingSetSize, uint flags);
+
     // ---- monitors ---------------------------------------------------------------------------
 
     [DllImport("user32.dll")]

@@ -4,6 +4,25 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.0.3] - 2026-12-11
+Tercer prototipo: cierre de mejoras del prototipo + arquitectura interna de Paso 3 (SQLite, colecciones, IPC, perfiles, suspensión profunda y WebP animado).
+
+### Added
+- **Biblioteca en SQLite (`data\library.db`, modo WAL)** con **colecciones** (crear, eliminar, filtrar y asignar fondos desde el menú contextual) y migración automática desde `library.json`.
+- **Perfiles de rendimiento** (`Eco`, `Equilibrado`, `Alto rendimiento`) con tiempos configurables de suspensión profunda (10 s / 30 s / 120 s), EcoQoS (`ProcessPowerThrottling`) y presupuesto de caché de animaciones.
+- **Suspensión profunda en pausas largas**: tras el tiempo del perfil, `VideoRenderer` guarda la posición y libera `MediaPlayer` y su superficie GPU; `ImageRenderer` libera el caché de fotogramas de animaciones. Al destapar el escritorio se reanudan automáticamente.
+- **IPC por *named pipe* por usuario** (`PipeOptions.CurrentUserOnly`, JSON con longitud prefijada): recarga instantánea desde la UI y estado en tiempo real (monitores activos, suspensión profunda, RAM del motor y problemas).
+- **WebP animado**: demultiplexor RIFF `VP8X`/`ANIM`/`ANMF` en C# puro que delega cada fotograma al códec WIC nativo de Windows, con composición alfa y *disposal*.
+- **Ajustes por pantalla**: modo de ajuste (`FitMode`) y pausa (`PauseMode`) configurables de forma global o individual por monitor (`AppState` esquema 3 con migración automática desde v1 y v2).
+- **Refresco automático de monitores** en la interfaz cuando se conectan, desconectan o cambian de resolución con la ventana abierta.
+- Prioridad de proceso `BELOW_NORMAL`, EcoQoS y recorte de *working set* (`ProcessTuning`).
+- 8 nuevas pruebas automáticas (total: **77 pruebas** en `Core.Tests` y `Engine.Tests`) y ADR-0013.
+
+### Known issues
+- Falta medir en escritorio interactivo la reducción real de RAM/VRAM en vídeo 4K durante suspensión profunda (en sesión sin `Progman` el motor inactivo marca ~10–12 MB privados / ~49 MB WS).
+- La compilación del motor como binario **NativeAOT** independiente sigue pendiente de instalar Visual Studio Build Tools C++ (nivel B).
+- Siguen pendientes las pruebas manuales de juegos reales, reinicio real con Windows, icono de bandeja, sonido, DPI ≠ 100 % y Windows 11 23H2.
+
 ## [0.0.2] - 2026-12-09
 Segundo prototipo: calidad de imagen, pausa que funciona con ventanas normales y configuración.
 

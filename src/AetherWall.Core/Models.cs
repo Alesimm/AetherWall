@@ -37,6 +37,61 @@ public enum FitMode
     Center,
 }
 
+/// <summary>High-level resource profile controlling deep suspend, EcoQoS and animation cache budgets.</summary>
+public enum PerformanceProfile
+{
+    Eco,
+    Balanced,
+    HighPerformance,
+}
+
+public enum EcoQoSMode
+{
+    Never,
+    WhenPaused,
+    Always,
+}
+
+/// <summary>Concrete resource limits derived from a <see cref="PerformanceProfile"/>.</summary>
+public sealed record PerformancePreset(
+    TimeSpan DeepSuspendAfter,
+    EcoQoSMode EcoQoS,
+    long GifCacheBudgetBytes,
+    PauseMode RecommendedPause)
+{
+    public static PerformancePreset For(PerformanceProfile profile) => profile switch
+    {
+        PerformanceProfile.Eco => new(
+            DeepSuspendAfter: TimeSpan.FromSeconds(10),
+            EcoQoS: EcoQoSMode.Always,
+            GifCacheBudgetBytes: 128L * 1024 * 1024,
+            RecommendedPause: PauseMode.Covered),
+        PerformanceProfile.HighPerformance => new(
+            DeepSuspendAfter: TimeSpan.FromSeconds(120),
+            EcoQoS: EcoQoSMode.Never,
+            GifCacheBudgetBytes: 384L * 1024 * 1024,
+            RecommendedPause: PauseMode.Fullscreen),
+        _ => new(
+            DeepSuspendAfter: TimeSpan.FromSeconds(30),
+            EcoQoS: EcoQoSMode.WhenPaused,
+            GifCacheBudgetBytes: 384L * 1024 * 1024,
+            RecommendedPause: PauseMode.Covered),
+    };
+}
+
+/// <summary>Optional per-monitor overrides. Null fields inherit the global setting.</summary>
+public sealed class MonitorSettings
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public FitMode? Fit { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PauseMode? Pause { get; set; }
+
+    [JsonIgnore]
+    public bool IsEmpty => Fit is null && Pause is null;
+}
+
 public sealed record LibraryItem(string Id, string Path, WallpaperKind Kind, DateTimeOffset AddedUtc)
 {
     public bool Favorite { get; init; }
@@ -49,14 +104,14 @@ public sealed class LibraryData
 }
 
 /// <summary>
-/// What the engine should be showing. The app writes it, the engine watches it.
+/// What the engine should be showing. The app writes it, the engine watches it (and receives instant reload via IPC).
 /// Keys of <see cref="Assignments"/> are stable monitor ids (see MonitorInfo.Id). Files written by 0.0.1
 /// used device names (\\.\DISPLAY1), which Windows may hand to another monitor after a reconnection;
 /// those keys are still understood, see <see cref="TryGetAssignment"/>.
 /// </summary>
 public sealed class AppState
 {
-    public const int CurrentSchema = 2;
+    public const int CurrentSchema = 3;
 
     public int Schema { get; set; } = CurrentSchema;
 
@@ -67,15 +122,79 @@ public sealed class AppState
         set => field = new Dictionary<string, string>(value, StringComparer.OrdinalIgnoreCase);
     } = new(StringComparer.OrdinalIgnoreCase);
 
+    public Dictionary<string, MonitorSettings> MonitorOverrides
+    {
+        get;
+        set => field = new Dictionary<string, MonitorSettings>(value, StringComparer.OrdinalIgnoreCase);
+    } = new(StringComparer.OrdinalIgnoreCase);
+
     public bool Muted { get; set; } = true;
 
     public PauseMode Pause { get; set; } = PauseMode.Covered;
 
     public FitMode Fit { get; set; } = FitMode.Fill;
 
+    public PerformanceProfile Profile { get; set; } = PerformanceProfile.Balanced;
+
     /// <summary>Schema 1 only. Read to migrate, never written again.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? PauseOnFullscreen { get; set; }
+
+    public FitMode GetFit(string monitorId) =>
+        MonitorOverrides.TryGetValue(monitorId, out var o) && o.Fit is { } fit ? fit : Fit;
+
+    public PauseMode GetPause(string monitorId) =>
+        MonitorOverrides.TryGetValue(monitorId, out var o) && o.Pause is { } pause ? pause : Pause;
+
+    public void SetMonitorFit(string monitorId, FitMode? fit)
+    {
+        if (fit is null)
+        {
+            if (MonitorOverrides.TryGetValue(monitorId, out var existing))
+            {
+                existing.Fit = null;
+                if (existing.IsEmpty)
+                {
+                    MonitorOverrides.Remove(monitorId);
+                }
+            }
+
+            return;
+        }
+
+        if (!MonitorOverrides.TryGetValue(monitorId, out var settings))
+        {
+            settings = new MonitorSettings();
+            MonitorOverrides[monitorId] = settings;
+        }
+
+        settings.Fit = fit;
+    }
+
+    public void SetMonitorPause(string monitorId, PauseMode? pause)
+    {
+        if (pause is null)
+        {
+            if (MonitorOverrides.TryGetValue(monitorId, out var existing))
+            {
+                existing.Pause = null;
+                if (existing.IsEmpty)
+                {
+                    MonitorOverrides.Remove(monitorId);
+                }
+            }
+
+            return;
+        }
+
+        if (!MonitorOverrides.TryGetValue(monitorId, out var settings))
+        {
+            settings = new MonitorSettings();
+            MonitorOverrides[monitorId] = settings;
+        }
+
+        settings.Pause = pause;
+    }
 
     /// <summary>The file assigned to a monitor, looked up by its stable id first and by its device name second.</summary>
     public bool TryGetAssignment(string monitorId, string deviceName, out string path)
@@ -120,6 +239,11 @@ public sealed class AppState
             Pause = PauseOnFullscreen == false ? PauseMode.Never : PauseMode.Covered;
         }
 
+        if (Schema < 3)
+        {
+            Profile = PerformanceProfile.Balanced;
+        }
+
         PauseOnFullscreen = null;
         Schema = CurrentSchema;
         return this;
@@ -135,8 +259,23 @@ public sealed class EngineStatus
     public List<EngineProblem> Problems { get; set; } = [];
 }
 
+/// <summary>Request sent from the UI to the engine over the per-user named pipe.</summary>
+public sealed record IpcRequest(string Command, bool? Paused = null);
+
+/// <summary>Response sent from the engine back to the UI over the per-user named pipe.</summary>
+public sealed record IpcResponse(
+    bool Ok,
+    bool Paused = false,
+    int ActiveMonitors = 0,
+    int DeepSuspendedMonitors = 0,
+    long WorkingSetBytes = 0,
+    List<EngineProblem>? Problems = null,
+    string? Error = null);
+
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(AppState))]
 [JsonSerializable(typeof(LibraryData))]
 [JsonSerializable(typeof(EngineStatus))]
+[JsonSerializable(typeof(IpcRequest))]
+[JsonSerializable(typeof(IpcResponse))]
 public sealed partial class CoreJsonContext : JsonSerializerContext;

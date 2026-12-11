@@ -66,19 +66,29 @@ Todo lo marcado se probó en el monitor secundario (1080p60) con material sinté
 - [x] `.github/workflows/ci.yml` (build + test, acciones fijadas por SHA) y `dependabot.yml`
 - [ ] Primera ejecución del CI en GitHub (requiere subir la rama)
 
-## Implementado pero SIN probar (viene de 0.0.1)
+## Prototipo 0.0.3 (cierre de Paso 2 + Paso 3)
+- [x] Biblioteca en SQLite (`data\library.db`, WAL) con colecciones y migración automática desde `library.json` (pruebas automáticas). ADR-0013
+- [x] Perfiles de rendimiento (`Eco`, `Equilibrado`, `Alto rendimiento`) con suspensión profunda (`DeepSuspendTracker`), EcoQoS (`ProcessPowerThrottling`), prioridad `BELOW_NORMAL` y recorte de *working set* (pruebas automáticas)
+- [x] Suspensión profunda en `VideoRenderer` (guarda posición y libera `MediaPlayer`/superficie) e `ImageRenderer` (libera caché GPU de animaciones)
+- [x] IPC por *named pipe* por usuario (`PipeOptions.CurrentUserOnly`, JSON source-generated con longitud prefijada) para recarga instantánea y estado en vivo (pruebas automáticas + verificación en vivo)
+- [x] WebP animado: demultiplexor RIFF `VP8X`/`ANIM`/`ANMF` + decodificación de fotogramas por WIC nativo con composición alfa y *disposal* (pruebas automáticas)
+- [x] Ajuste (`FitMode`) y pausa (`PauseMode`) por monitor o global (`AppState` esquema 3 con migración desde v1/v2, pruebas automáticas)
+- [x] Refresco automático de la lista de monitores en la app cuando cambian las pantallas con la ventana abierta
+- [x] 77 pruebas automáticas en verde (`Core.Tests` + `Engine.Tests`), compilación Release con `-warnaserror` sin avisos
+
+## Implementado pero SIN probar a mano
+- [ ] Medir en escritorio interactivo la RAM/VRAM de vídeo 4K en suspensión profunda (`docs/BENCHMARKS.md`)
 - [ ] Icono y menú de la bandeja (requiere ratón: probar a mano)
 - [ ] Selector de archivos y arrastrar y soltar (probar a mano)
 - [ ] Sonido de los vídeos
+- [ ] Juegos reales (incluida pantalla completa exclusiva) y pausa por bloqueo/pantalla apagada/suspensión
+- [ ] Iniciar con Windows en un reinicio real
 - [ ] Recuperación tras reiniciar Explorer y tras perder el dispositivo gráfico
-- [ ] Estrategia "legacy" (Windows 11 23H2 o anterior)
-- [ ] Imágenes WebP/AVIF/HEIC; vídeos MKV/WebM/MOV
+- [ ] Estrategia "legacy" (Windows 11 23H2 o anterior) y DPI distinto de 100 %
+- [ ] Imágenes AVIF/HEIC; vídeos MKV/WebM/MOV
 
 ## Siguiente
-- [ ] Probar a mano las listas anteriores y corregir lo que falle
-- [ ] Reducir la RAM del motor: sigue por encima del presupuesto en todos los escenarios (ideas en `docs/BENCHMARKS.md`)
-- [ ] WebP animado
-- [ ] Colecciones; ajuste y pausa por pantalla
-- [ ] Refrescar la lista de pantallas en la app cuando cambian con la ventana abierta
-- [ ] Instalador con Velopack (M5)
-- [ ] Fondos web aislados (M4)
+- [ ] Probar a mano la lista anterior y anotar mediciones reales de suspensión profunda en `docs/BENCHMARKS.md`
+- [ ] Compilar `Engine.exe` como binario NativeAOT separado (requiere aprobar instalación de VS Build Tools C++)
+- [ ] Fondos web aislados con WebView2 (M4)
+- [ ] Instalador sin admin y actualizaciones con Velopack (M5 → `v0.1.0-alpha`)

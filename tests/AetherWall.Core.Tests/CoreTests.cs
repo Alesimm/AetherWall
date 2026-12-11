@@ -369,4 +369,162 @@ public sealed class StoreTests : IDisposable
         Assert.False(library.Remove(item.Id));
         Assert.Empty(library.Items);
     }
+
+    [Fact]
+    public void Sqlite_library_persists_items_favorites_collections_and_migrates_legacy_json()
+    {
+        // Seed a legacy library.json with one favorite item.
+        var jsonPath = Path.Combine(_dir, "library.json");
+        var legacy = new Library(Stores.Library(jsonPath));
+        var legacyItem = legacy.Add(Path.Combine(_dir, "old.mp4"), out _)!;
+        legacy.SetFavorite(legacyItem.Id, true);
+
+        // Opening SQLite with legacyJsonPath migrates automatically.
+        var dbPath = Path.Combine(_dir, "library.db");
+        var lib = new Library(new SqliteLibraryStore(dbPath, jsonPath));
+        Assert.Single(lib.Items);
+        Assert.Equal(legacyItem.Id, lib.Items[0].Id);
+        Assert.True(lib.Items[0].Favorite);
+
+        var second = lib.Add(Path.Combine(_dir, "new.png"), out var added)!;
+        Assert.True(added);
+
+        var col = lib.CreateCollection("  Anime  ");
+        Assert.NotNull(col);
+        Assert.Equal("Anime", col.Name);
+        Assert.Equal(col.Id, lib.CreateCollection("anime")!.Id); // case-insensitive dedupe
+
+        Assert.True(lib.AddToCollection(col.Id, legacyItem.Id));
+        Assert.False(lib.AddToCollection(col.Id, legacyItem.Id)); // already in collection
+        Assert.True(lib.AddToCollection(col.Id, second.Id));
+
+        // Reload from disk and verify full persistence.
+        var reloaded = new Library(new SqliteLibraryStore(dbPath, jsonPath));
+        Assert.Equal(2, reloaded.Items.Count);
+        Assert.Single(reloaded.Collections);
+        Assert.True(reloaded.IsInCollection(col.Id, legacyItem.Id));
+        Assert.True(reloaded.IsInCollection(col.Id, second.Id));
+
+        // Removing an item cleans up its membership; deleting collection leaves items intact.
+        Assert.True(reloaded.Remove(second.Id));
+        Assert.False(reloaded.IsInCollection(col.Id, second.Id));
+        Assert.True(reloaded.DeleteCollection(col.Id));
+        Assert.Empty(reloaded.Collections);
+        Assert.Single(reloaded.Items);
+    }
+
+    [Fact]
+    public void Schema_3_per_monitor_overrides_and_migration()
+    {
+        var path = Path.Combine(_dir, "state-v2.json");
+        File.WriteAllText(path, """
+            {
+              "Schema": 2,
+              "Assignments": { "mon-a": "C:\\a.mp4" },
+              "Muted": false,
+              "Pause": "Fullscreen",
+              "Fit": "Fit"
+            }
+            """);
+
+        var store = Stores.State(path);
+        var state = store.Load();
+        Assert.Equal(AppState.CurrentSchema, state.Schema);
+        Assert.Equal(PerformanceProfile.Balanced, state.Profile);
+        Assert.Equal(FitMode.Fit, state.GetFit("mon-a"));
+        Assert.Equal(PauseMode.Fullscreen, state.GetPause("mon-a"));
+
+        state.Profile = PerformanceProfile.Eco;
+        state.SetMonitorFit("mon-a", FitMode.Center);
+        state.SetMonitorPause("mon-a", PauseMode.Never);
+        store.Save(state);
+
+        var reloaded = store.Load();
+        Assert.Equal(PerformanceProfile.Eco, reloaded.Profile);
+        Assert.Equal(FitMode.Center, reloaded.GetFit("mon-a"));
+        Assert.Equal(PauseMode.Never, reloaded.GetPause("mon-a"));
+        Assert.Equal(FitMode.Fit, reloaded.GetFit("mon-b")); // falls back to global
+
+        reloaded.SetMonitorFit("mon-a", null);
+        reloaded.SetMonitorPause("mon-a", null);
+        Assert.Empty(reloaded.MonitorOverrides);
+    }
+}
+
+public sealed class DeepSuspendAndProfileTests
+{
+    [Fact]
+    public void Deep_suspend_transitions_after_threshold_and_resets_on_resume()
+    {
+        var tracker = new DeepSuspendTracker();
+        var threshold = TimeSpan.FromSeconds(30);
+
+        Assert.Equal(MonitorPowerState.Running, tracker.Update(false, TimeSpan.FromSeconds(0), threshold));
+        Assert.Equal(MonitorPowerState.Paused, tracker.Update(true, TimeSpan.FromSeconds(10), threshold));
+        Assert.Equal(MonitorPowerState.Paused, tracker.Update(true, TimeSpan.FromSeconds(39), threshold));
+        Assert.Equal(MonitorPowerState.DeepSuspended, tracker.Update(true, TimeSpan.FromSeconds(40), threshold));
+
+        // Resuming resets back to Running and restarts the countdown next time.
+        Assert.Equal(MonitorPowerState.Running, tracker.Update(false, TimeSpan.FromSeconds(45), threshold));
+        Assert.Equal(MonitorPowerState.Paused, tracker.Update(true, TimeSpan.FromSeconds(50), threshold));
+        Assert.Equal(MonitorPowerState.Paused, tracker.Update(true, TimeSpan.FromSeconds(79), threshold));
+        Assert.Equal(MonitorPowerState.DeepSuspended, tracker.Update(true, TimeSpan.FromSeconds(80), threshold));
+    }
+
+    [Fact]
+    public void Performance_presets_match_documented_profiles()
+    {
+        var eco = PerformancePreset.For(PerformanceProfile.Eco);
+        var balanced = PerformancePreset.For(PerformanceProfile.Balanced);
+        var high = PerformancePreset.For(PerformanceProfile.HighPerformance);
+
+        Assert.Equal(TimeSpan.FromSeconds(10), eco.DeepSuspendAfter);
+        Assert.Equal(EcoQoSMode.Always, eco.EcoQoS);
+        Assert.True(eco.GifCacheBudgetBytes < balanced.GifCacheBudgetBytes);
+
+        Assert.Equal(TimeSpan.FromSeconds(30), balanced.DeepSuspendAfter);
+        Assert.Equal(EcoQoSMode.WhenPaused, balanced.EcoQoS);
+
+        Assert.Equal(TimeSpan.FromSeconds(120), high.DeepSuspendAfter);
+        Assert.Equal(EcoQoSMode.Never, high.EcoQoS);
+    }
+}
+
+public sealed class IpcTests
+{
+    [Fact]
+    public async Task Client_and_server_exchange_requests_over_named_pipe()
+    {
+        var pipeName = "AetherWall.Test.Pipe." + Guid.NewGuid().ToString("N");
+        using var server = new IpcServer(pipeName, req => req.Command switch
+        {
+            IpcCommands.Ping => new IpcResponse(true),
+            IpcCommands.Status => new IpcResponse(true, Paused: true, ActiveMonitors: 2, DeepSuspendedMonitors: 1, WorkingSetBytes: 42_000_000),
+            _ => new IpcResponse(false, Error: "unknown"),
+        });
+
+        var ping = await IpcClient.SendAsync(new IpcRequest(IpcCommands.Ping), pipeName, timeoutMs: 2000, ct: TestContext.Current.CancellationToken);
+        Assert.NotNull(ping);
+        Assert.True(ping.Ok);
+
+        var status = await IpcClient.SendAsync(new IpcRequest(IpcCommands.Status), pipeName, timeoutMs: 2000, ct: TestContext.Current.CancellationToken);
+        Assert.NotNull(status);
+        Assert.True(status.Ok);
+        Assert.True(status.Paused);
+        Assert.Equal(2, status.ActiveMonitors);
+        Assert.Equal(1, status.DeepSuspendedMonitors);
+        Assert.Equal(42_000_000, status.WorkingSetBytes);
+
+        var bad = await IpcClient.SendAsync(new IpcRequest("nope"), pipeName, timeoutMs: 2000, ct: TestContext.Current.CancellationToken);
+        Assert.NotNull(bad);
+        Assert.False(bad.Ok);
+    }
+
+    [Fact]
+    public async Task Client_returns_null_when_no_server_is_running()
+    {
+        var response = await IpcClient.SendAsync(new IpcRequest(IpcCommands.Ping),
+            "AetherWall.Missing.Pipe." + Guid.NewGuid().ToString("N"), timeoutMs: 100, ct: TestContext.Current.CancellationToken);
+        Assert.Null(response);
+    }
 }

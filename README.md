@@ -6,7 +6,7 @@
 
 Imágenes · GIF animados · Vídeos · Fondos web y shaders · Varios monitores
 
-`Estado: prototipo 0.0.1. Imágenes y vídeos como fondo, en uno o varios monitores.`
+`Estado: prototipo 0.0.3. Imágenes, GIF/WebP animados y vídeos, SQLite con colecciones, perfiles de rendimiento y suspensión profunda.`
 
 </div>
 
@@ -31,15 +31,15 @@ Descarga `AetherWall.exe` desde *Releases*, ábrelo, añade una imagen o un víd
 | | Funcionalidad | Fase |
 |---|---|---|
 | 🖼️ | Imágenes (JPG, PNG, WebP, AVIF, BMP) | ✅ Prototipo |
-| 🎞️ | GIF animados | ✅ Prototipo (WebP animado: MVP) |
+| 🎞️ | GIF y WebP animados | ✅ Prototipo |
 | 🎬 | Vídeos (MP4, WebM, MKV, MOV) con decodificación por GPU | ✅ Prototipo |
 | 🖥️ | Un fondo distinto por monitor, o el mismo en todos | ✅ Prototipo |
-| ⏸️ | Pausa inteligente: ventanas que tapan el escritorio, pantalla completa, bloqueo, pantalla apagada | ✅ Prototipo |
-| 📐 | Ajuste a la pantalla: rellenar, ajustar, estirar, centrar | ✅ Prototipo |
+| ⏸️ | Pausa inteligente y suspensión profunda: ventanas, pantalla completa, bloqueo, pantalla apagada | ✅ Prototipo |
+| 📐 | Ajuste y pausa por pantalla o global (rellenar, ajustar, estirar, centrar) | ✅ Prototipo |
 | 🚀 | Inicio con Windows (opcional) | ✅ Prototipo |
-| 📚 | Biblioteca básica (añadir, quitar, aplicar) | ✅ Prototipo |
-| ⭐ | Favoritos, filtros y búsqueda | ✅ Prototipo (colecciones: MVP) |
-| ⚡ | Perfiles Eco / Equilibrado / Alto rendimiento | MVP |
+| 📚 | Biblioteca en SQLite (añadir, quitar, aplicar, colecciones) | ✅ Prototipo |
+| ⭐ | Favoritos, filtros, colecciones y búsqueda | ✅ Prototipo |
+| ⚡ | Perfiles Eco / Equilibrado / Alto rendimiento (EcoQoS + suspensión profunda) | ✅ Prototipo |
 | 🌐 | Fondos web (HTML/CSS/JS/WebGL) en un entorno aislado | MVP |
 | 📦 | Instalador sin permisos de administrador y actualizaciones automáticas | MVP |
 | 🔎 | Buscador de fondos en fuentes con licencia libre | Después |
