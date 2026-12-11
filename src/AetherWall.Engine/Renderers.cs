@@ -319,6 +319,14 @@ internal sealed class ImageRenderer : IWallpaperRenderer
     /// <summary>Decodes frames just before they are due, until the engine thread says it has them all.</summary>
     private async Task PlayAsync(IAnimatedFrames animation, CancellationToken stop)
     {
+        var (targetW, targetH) = BgraResampler.ComputeAnimatedTargetSize(animation.Width, animation.Height, _width, _height, _fit);
+        var scaleFrames = targetW != animation.Width || targetH != animation.Height;
+        var scaledPixels = scaleFrames ? new byte[targetW * targetH * 4] : null;
+        if (scaleFrames)
+        {
+            Log.Info($"Animated image '{_name}': scaling frames {animation.Width}x{animation.Height} -> {targetW}x{targetH} ({_fit})");
+        }
+
         var due = TimeSpan.Zero;
         while (!stop.IsCancellationRequested)
         {
@@ -338,8 +346,19 @@ internal sealed class ImageRenderer : IWallpaperRenderer
                 due = _clock.Elapsed; // after a pause, or decoding cannot keep up: do not try to catch up
             }
 
-            // The canvas is reused for the next frame, so wait until this one has been copied to the GPU.
-            var frame = new PendingFrame(animation.Canvas, animation.Width, animation.Height, index, animation.FrameCount, delay);
+            byte[] framePixels;
+            if (scaledPixels is not null)
+            {
+                BgraResampler.Downscale(animation.Canvas, animation.Width, animation.Height, scaledPixels, targetW, targetH);
+                framePixels = scaledPixels;
+            }
+            else
+            {
+                framePixels = animation.Canvas;
+            }
+
+            // The canvas/buffer is reused for the next frame, so wait until this one has been copied to the GPU.
+            var frame = new PendingFrame(framePixels, targetW, targetH, index, animation.FrameCount, delay);
             if (!await PublishAsync(frame, stop).ConfigureAwait(false))
             {
                 return; // every frame is cached on the GPU: the file is closed on the way out
@@ -398,10 +417,13 @@ internal sealed class ImageRenderer : IWallpaperRenderer
         try
         {
             wantMore = _animated ? PresentAnimationFrame(frame) : PresentStill(frame);
+            _reportProblem(null);
         }
         catch (Exception ex)
         {
             Log.Error($"Cannot present image '{_name}'", ex);
+            wantMore = false;
+            _reportProblem($"No se puede mostrar «{_name}» en esta pantalla.");
         }
         finally
         {
@@ -669,8 +691,12 @@ internal sealed class VideoRenderer : IWallpaperRenderer
                 Native.KillTimer(hwnd, NoPictureTimer);
                 if (_videoSize == default && _failure is null && !_deepSuspended)
                 {
-                    Log.Error($"Video '{_name}' opened but has no picture (missing codec?)");
-                    _reportProblem($"«{_name}» se abre pero no muestra imagen: Windows no tiene el códec de este vídeo (suele pasar con HEVC/H.265 o AV1).");
+                    var codec = VideoCodecProbe.Inspect(_path);
+                    var detail = codec is not null
+                        ? $"usa el códec {codec.Name}, pero Windows no tiene instalado el decodificador correspondiente."
+                        : "Windows no tiene el códec de este vídeo (suele pasar con HEVC/H.265, 10-bit o AV1).";
+                    Log.Error($"Video '{_name}' opened but has no picture (codec: {codec?.Name ?? "unknown"})");
+                    _reportProblem($"«{_name}» se abre pero no muestra imagen: {detail}");
                 }
 
                 return 0;
@@ -714,23 +740,35 @@ internal sealed class VideoRenderer : IWallpaperRenderer
         player.PlaybackSession.NaturalVideoSizeChanged += (_, _) => Native.PostMessageW(_hwnd, VideoChangedMessage, 0, 0);
         player.MediaFailed += (_, e) =>
         {
-            Log.Error($"Video failed '{_name}': {e.Error} {e.ErrorMessage} (0x{e.ExtendedErrorCode?.HResult:X8})");
-            _failure = e.Error == MediaPlayerError.SourceNotSupported || e.Error == MediaPlayerError.DecodingError
-                ? $"No se puede reproducir «{_name}»: Windows no tiene el códec de este vídeo (suele pasar con HEVC/H.265)."
+            var codec = VideoCodecProbe.Inspect(_path);
+            Log.Error($"Video failed '{_name}' (codec: {codec?.Name ?? "unknown"}): {e.Error} {e.ErrorMessage} (0x{e.ExtendedErrorCode?.HResult:X8})");
+            _failure = e.Error is MediaPlayerError.SourceNotSupported or MediaPlayerError.DecodingError
+                ? codec is not null
+                    ? $"No se puede reproducir «{_name}»: usa {codec.Name} y Windows no tiene el códec o formato soportado."
+                    : $"No se puede reproducir «{_name}»: Windows no tiene el códec de este vídeo (suele pasar con HEVC/H.265)."
                 : $"No se puede reproducir «{_name}» ({e.Error}).";
             Native.PostMessageW(_hwnd, VideoFailedMessage, 0, 0);
         };
-        player.Source = MediaSource.CreateFromUri(new Uri(_path));
+        try
+        {
+            player.Source = MediaSource.CreateFromUri(new Uri(_path));
+            player.SetSurfaceSize(new Windows.Foundation.Size(_width, _height));
+            var surface = player.GetSurface(_compositor);
+            var brush = _compositor.CreateSurfaceBrush(surface.CompositionSurface);
+            WallpaperVisuals.ApplyFit(brush, _fit);
 
-        player.SetSurfaceSize(new Windows.Foundation.Size(_width, _height));
-        var surface = player.GetSurface(_compositor);
-        var brush = _compositor.CreateSurfaceBrush(surface.CompositionSurface);
-        WallpaperVisuals.ApplyFit(brush, _fit);
-
-        _player = player;
-        _surface = surface;
-        _brush = brush;
-        _visuals.Content.Brush = brush;
+            _player = player;
+            _surface = surface;
+            _brush = brush;
+            _visuals.Content.Brush = brush;
+        }
+        catch (Exception ex) when (ex is COMException or UriFormatException or InvalidOperationException)
+        {
+            player.Dispose();
+            Log.Error($"Cannot initialize video '{_name}'", ex);
+            _failure = $"No se puede abrir «{_name}».";
+            _reportProblem(_failure);
+        }
     }
 
     private void ReleasePlayer()
@@ -795,6 +833,7 @@ internal sealed class VideoRenderer : IWallpaperRenderer
         }
 
         _videoSize = size;
+        Native.KillTimer(_hwnd, NoPictureTimer);
         var (videoWidth, videoHeight) = size;
         var place = Layout.Place(videoWidth, videoHeight, _width, _height, _fit);
 

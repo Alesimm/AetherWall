@@ -10,6 +10,8 @@ public sealed class MediaFormatsTests
     [InlineData(@"C:\a\anim.webp", WallpaperKind.Image)]
     [InlineData(@"C:\a\clip.mp4", WallpaperKind.Video)]
     [InlineData(@"C:\a\clip.WebM", WallpaperKind.Video)]
+    [InlineData(@"C:\a\clip.ts", WallpaperKind.Video)]
+    [InlineData(@"C:\a\clip.ogv", WallpaperKind.Video)]
     public void Recognises_supported_types(string path, WallpaperKind expected)
     {
         Assert.True(MediaFormats.TryGetKind(path, out var kind));
@@ -526,5 +528,118 @@ public sealed class IpcTests
         var response = await IpcClient.SendAsync(new IpcRequest(IpcCommands.Ping),
             "AetherWall.Missing.Pipe." + Guid.NewGuid().ToString("N"), timeoutMs: 100, ct: TestContext.Current.CancellationToken);
         Assert.Null(response);
+    }
+}
+
+public sealed class BgraResamplerTests
+{
+    [Fact]
+    public void Compute_animated_target_downscales_4k_to_1080p_and_never_upscales()
+    {
+        Assert.Equal((1920, 1080), BgraResampler.ComputeAnimatedTargetSize(3840, 2160, 1920, 1080, FitMode.Fill));
+        Assert.Equal((1920, 1080), BgraResampler.ComputeAnimatedTargetSize(3840, 2160, 1920, 1080, FitMode.Fit));
+        Assert.Equal((1920, 1080), BgraResampler.ComputeAnimatedTargetSize(3840, 2160, 1920, 1080, FitMode.Stretch));
+
+        // Center keeps original size (unless exceeding GPU texture limit).
+        Assert.Equal((3840, 2160), BgraResampler.ComputeAnimatedTargetSize(3840, 2160, 1920, 1080, FitMode.Center));
+
+        // Smaller animations are never upscaled on CPU.
+        Assert.Equal((640, 360), BgraResampler.ComputeAnimatedTargetSize(640, 360, 1920, 1080, FitMode.Fill));
+
+        // Dimensions above D3D11 16384 limit are clamped cleanly.
+        Assert.Equal((16384, 8192), BgraResampler.ComputeAnimatedTargetSize(20000, 10000, 1920, 1080, FitMode.Center));
+    }
+
+    [Fact]
+    public void Downscale_averages_blocks_without_color_bleed()
+    {
+        // 4x4 image: left 2 columns pure blue (255,0,0,255), right 2 columns pure green (0,255,0,255).
+        var src = new byte[4 * 4 * 4];
+        for (var y = 0; y < 4; y++)
+        {
+            for (var x = 0; x < 4; x++)
+            {
+                var i = ((y * 4) + x) * 4;
+                if (x < 2)
+                {
+                    (src[i], src[i + 1], src[i + 2], src[i + 3]) = (255, 0, 0, 255);
+                }
+                else
+                {
+                    (src[i], src[i + 1], src[i + 2], src[i + 3]) = (0, 255, 0, 255);
+                }
+            }
+        }
+
+        var dst = new byte[2 * 2 * 4];
+        BgraResampler.Downscale(src, 4, 4, dst, 2, 2);
+
+        // Left pixel (0,0) = pure blue, right pixel (1,0) = pure green.
+        Assert.Equal((255, 0, 0, 255), (dst[0], dst[1], dst[2], dst[3]));
+        Assert.Equal((0, 255, 0, 255), (dst[4], dst[5], dst[6], dst[7]));
+    }
+}
+
+public sealed class VideoCodecProbeTests
+{
+    private static byte[] MakeBox(string type, byte[] payload)
+    {
+        var box = new byte[8 + payload.Length];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(box.AsSpan(0, 4), (uint)box.Length);
+        System.Text.Encoding.ASCII.GetBytes(type).CopyTo(box, 4);
+        payload.CopyTo(box, 8);
+        return box;
+    }
+
+    private static byte[] BuildMp4WithCodec(string fourCc)
+    {
+        var sampleEntry = MakeBox(fourCc, new byte[16]);
+        var stsdPayload = new byte[8 + sampleEntry.Length];
+        stsdPayload[7] = 1; // entry_count = 1
+        sampleEntry.CopyTo(stsdPayload, 8);
+
+        var stbl = MakeBox("stbl", MakeBox("stsd", stsdPayload));
+        var minf = MakeBox("minf", stbl);
+        var mdia = MakeBox("mdia", minf);
+        var trak = MakeBox("trak", mdia);
+        var moov = MakeBox("moov", trak);
+        var ftyp = MakeBox("ftyp", "isom\0\0\0\0"u8.ToArray());
+
+        var mp4 = new byte[ftyp.Length + moov.Length];
+        ftyp.CopyTo(mp4, 0);
+        moov.CopyTo(mp4, ftyp.Length);
+        return mp4;
+    }
+
+    [Theory]
+    [InlineData("hvc1", "HEVC (H.265)", true)]
+    [InlineData("hev1", "HEVC (H.265)", true)]
+    [InlineData("avc1", "H.264 (AVC)", false)]
+    [InlineData("av01", "AV1", true)]
+    [InlineData("vp09", "VP9/VP8", true)]
+    public void Inspects_mp4_video_codec_from_stsd(string fourCc, string expectedName, bool requiresExt)
+    {
+        using var ms = new MemoryStream(BuildMp4WithCodec(fourCc));
+        var info = VideoCodecProbe.Inspect(ms);
+        Assert.NotNull(info);
+        Assert.Equal(expectedName, info.Name);
+        Assert.Equal(requiresExt, info.LikelyRequiresExtension);
+    }
+
+    [Fact]
+    public void Inspects_ebml_mkv_hevc_codec_id()
+    {
+        var codecBytes = "V_MPEGH/ISO/HEVC"u8.ToArray();
+        var ebml = new byte[8 + codecBytes.Length];
+        ebml[0] = 0x1A; ebml[1] = 0x45; ebml[2] = 0xDF; ebml[3] = 0xA3;
+        ebml[4] = 0x86;
+        ebml[5] = (byte)(0x80 | codecBytes.Length);
+        codecBytes.CopyTo(ebml, 6);
+
+        using var ms = new MemoryStream(ebml);
+        var info = VideoCodecProbe.Inspect(ms);
+        Assert.NotNull(info);
+        Assert.Equal("HEVC (H.265)", info.Name);
+        Assert.True(info.LikelyRequiresExtension);
     }
 }

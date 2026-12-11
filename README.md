@@ -6,7 +6,7 @@
 
 Imágenes · GIF animados · Vídeos · Fondos web y shaders · Varios monitores
 
-`Estado: prototipo 0.0.3. Imágenes, GIF/WebP animados y vídeos, SQLite con colecciones, perfiles de rendimiento y suspensión profunda.`
+`Estado: prototipo 0.0.4. Imágenes, GIF/WebP animados y vídeos (con escalado inteligente), SQLite con colecciones, perfiles de rendimiento y suspensión profunda.`
 
 </div>
 
