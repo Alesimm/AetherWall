@@ -4,6 +4,16 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.0.6] - 2026-12-12
+Hito M4 (Fondos web interactivos): soporte para fondos web (`.awp` y `.html`) en proceso WebView2 aislado, validación de seguridad y aprobación explícita de permisos.
+
+### Added
+- **Proceso aislado `--webhost` (`WebHostRunner`, WebView2 Composition)**: cada fondo web corre en un proceso hijo independiente con su propia carpeta de datos (`cache\webview2\<id>`), origen virtual HTTPS (`https://<id>.wallpaper.aetherwall.local`), navegación externa cancelada, popups/descargas/permisos de dispositivo denegados, red bloqueada (`403`) salvo hosts HTTPS aprobados y *watchdog* del proceso padre.
+- **Formato de paquete `.awp` y validador seguro (`AwpPackage`, `WebManifest`, `WebSecurityPolicy`)**: extracción atómica con límites contra *zip bombs* (tamaño, nº de archivos y ratio de compresión), rechazo de *path traversal*, rutas absolutas, flujos alternativos (ADS) y enlaces simbólicos; también soporta archivos `.html`/`.htm` sueltos con permisos vacíos.
+- **Aprobación explícita de permisos en la interfaz**: al aplicar un fondo web por primera vez se muestra un diálogo con los permisos solicitados; la aprobación se persiste en `state.json`. Añadido filtro *Web* y etiqueta `WEB` en la galería.
+- **Suspensión real de Chromium**: en pausa suspende WebView2 (`TrySuspendAsync`); en suspensión profunda termina el proceso hijo `--webhost` liberando el 100 % de su RAM y lo relanza al volver al escritorio.
+- **Suite automatizada de paquetes maliciosos y política web**: 17 nuevas pruebas en `Core.Tests` (total: **107 pruebas** en verde).
+
 ## [0.0.5] - 2026-12-11
 Reproducción automática de HEVC (H.265) y códecs no nativos con LibMPV, y suspensión profunda sin pantalla en negro.
 

@@ -230,6 +230,7 @@
                 <SelectorBarItem Tag="favorites" Text="Favoritos" />
                 <SelectorBarItem Tag="images" Text="Imágenes" />
                 <SelectorBarItem Tag="videos" Text="Vídeos" />
+                <SelectorBarItem Tag="web" Text="Web" />
             </SelectorBar>
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
                 <ComboBox
@@ -304,7 +305,7 @@
             <TextBlock
                 HorizontalAlignment="Center"
                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Arrastra aquí imágenes, GIF o vídeos, o pulsa Añadir."
+                Text="Arrastra aquí imágenes, GIF, vídeos o fondos web (.awp/.html), o pulsa Añadir."
                 TextAlignment="Center" />
             <Button HorizontalAlignment="Center" Click="OnAddClick" Content="Añadir fondos" Style="{StaticResource AccentButtonStyle}" />
         </StackPanel>

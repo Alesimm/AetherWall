@@ -20,9 +20,12 @@ public sealed partial class WallpaperItem(LibraryItem item) : INotifyPropertyCha
     public string Name { get; } = System.IO.Path.GetFileNameWithoutExtension(item.Path);
 
     /// <summary>Small label on the card for wallpapers that move; empty for stills.</summary>
-    public string Badge { get; } = item.Kind == WallpaperKind.Video
-        ? "VÍDEO"
-        : System.IO.Path.GetExtension(item.Path).Equals(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF" : string.Empty;
+    public string Badge { get; } = item.Kind switch
+    {
+        WallpaperKind.Video => "VÍDEO",
+        WallpaperKind.Web => "WEB",
+        _ => System.IO.Path.GetExtension(item.Path).Equals(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF" : string.Empty,
+    };
 
     public Visibility BadgeVisibility => Badge.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
@@ -75,7 +78,12 @@ public sealed partial class WallpaperItem(LibraryItem item) : INotifyPropertyCha
 
     /// <summary>What screen readers announce for the card.</summary>
     public override string ToString() =>
-        (Kind == WallpaperKind.Video ? $"{Name}, vídeo" : $"{Name}, imagen") + (IsFavorite ? ", favorito" : string.Empty);
+        (Kind switch
+        {
+            WallpaperKind.Video => $"{Name}, vídeo",
+            WallpaperKind.Web => $"{Name}, fondo web",
+            _ => $"{Name}, imagen",
+        }) + (IsFavorite ? ", favorito" : string.Empty);
 }
 
 /// <summary>An entry of the "where to apply" selector. Monitor is null for "all screens".</summary>

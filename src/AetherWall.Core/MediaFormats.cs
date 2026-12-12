@@ -9,7 +9,10 @@ public static class MediaFormats
     public static IReadOnlyList<string> VideoExtensions { get; } =
         [".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".wmv", ".mpeg", ".mpg", ".ts", ".m2ts", ".ogv", ".3gp"];
 
-    public static IEnumerable<string> AllExtensions => ImageExtensions.Concat(VideoExtensions);
+    public static IReadOnlyList<string> WebExtensions { get; } =
+        [".awp", ".html", ".htm"];
+
+    public static IEnumerable<string> AllExtensions => ImageExtensions.Concat(VideoExtensions).Concat(WebExtensions);
 
     /// <summary>Image containers that can hold an animation. Whether a given file is animated is only known after opening it.</summary>
     public static bool MayBeAnimated(string path) =>
@@ -28,6 +31,12 @@ public static class MediaFormats
         if (VideoExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
         {
             kind = WallpaperKind.Video;
+            return true;
+        }
+
+        if (WebExtensions.Contains(ext, StringComparer.OrdinalIgnoreCase))
+        {
+            kind = WallpaperKind.Web;
             return true;
         }
 

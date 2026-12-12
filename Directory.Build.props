@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>0.0.5</Version>
+    <Version>0.0.6</Version>
     <MpvWindowsX64Enabled>false</MpvWindowsX64Enabled>
     <MpvWindowsArm64Enabled>false</MpvWindowsArm64Enabled>
     <Authors>AetherWall contributors</Authors>
@@ -14,4 +14,9 @@
     <!-- Build output outside the repo when the dev environment asks for it (see eng/env.ps1). -->
     <ArtifactsPath Condition="'$(AETHERWALL_ARTIFACTS)' != ''">$(AETHERWALL_ARTIFACTS)</ArtifactsPath>
   </PropertyGroup>
+  <Target Name="ExcludeUnusedWebView2UiBindings" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf' Or '%(Reference.Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
+    </ItemGroup>
+  </Target>
 </Project>

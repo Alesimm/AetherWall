@@ -18,6 +18,8 @@ public static class AppPaths
 
     public static string DataDir => Path.Combine(Root, "data");
     public static string LogsDir => Path.Combine(Root, "logs");
+    public static string PackagesDir => Path.Combine(Root, "library", "packages");
+    public static string WebViewCacheDir => Path.Combine(Root, "cache", "webview2");
     public static string StateFile => Path.Combine(DataDir, "state.json");
     public static string LibraryFile => Path.Combine(DataDir, "library.json");
     public static string LibraryDbFile => Path.Combine(DataDir, "library.db");

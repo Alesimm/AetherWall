@@ -6,6 +6,7 @@ public enum WallpaperKind
 {
     Image,
     Video,
+    Web,
 }
 
 /// <summary>When a wallpaper stops playing because nobody can see it.</summary>
@@ -135,6 +136,13 @@ public sealed class AppState
     public FitMode Fit { get; set; } = FitMode.Fill;
 
     public PerformanceProfile Profile { get; set; } = PerformanceProfile.Balanced;
+
+    /// <summary>Web wallpaper paths explicitly approved by the user before execution (docs/SECURITY.md).</summary>
+    public HashSet<string> ApprovedWebWallpapers
+    {
+        get;
+        set => field = new HashSet<string>(value, StringComparer.OrdinalIgnoreCase);
+    } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Schema 1 only. Read to migrate, never written again.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -278,4 +286,5 @@ public sealed record IpcResponse(
 [JsonSerializable(typeof(EngineStatus))]
 [JsonSerializable(typeof(IpcRequest))]
 [JsonSerializable(typeof(IpcResponse))]
+[JsonSerializable(typeof(WebManifest))]
 public sealed partial class CoreJsonContext : JsonSerializerContext;

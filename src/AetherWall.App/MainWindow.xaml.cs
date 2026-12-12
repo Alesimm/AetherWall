@@ -232,7 +232,19 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            var file = await StorageFile.GetFileFromPathAsync(card.Path);
+            var thumbPath = card.Path;
+            if (card.Kind == WallpaperKind.Web)
+            {
+                var resolved = AwpPackage.Resolve(card.Path);
+                if (!resolved.Ok || string.IsNullOrEmpty(resolved.Package?.PreviewPath))
+                {
+                    return;
+                }
+
+                thumbPath = resolved.Package.PreviewPath;
+            }
+
+            var file = await StorageFile.GetFileFromPathAsync(thumbPath);
             using var thumbnail = await file.GetThumbnailAsync(ThumbnailMode.SingleItem, 528, ThumbnailOptions.ResizeThumbnail);
             if (thumbnail is null || thumbnail.Type != ThumbnailType.Image)
             {
@@ -253,8 +265,20 @@ public sealed partial class MainWindow : Window
     {
         var skipped = 0;
         var added = 0;
+        string? rejectedReason = null;
         foreach (var path in paths)
         {
+            if (MediaFormats.TryGetKind(path, out var kind) && kind == WallpaperKind.Web)
+            {
+                var check = AwpPackage.Resolve(path);
+                if (!check.Ok)
+                {
+                    skipped++;
+                    rejectedReason ??= check.Error;
+                    continue;
+                }
+            }
+
             var item = _library.Add(path, out var isNew);
             if (item is null)
             {
@@ -272,11 +296,15 @@ public sealed partial class MainWindow : Window
         }
 
         RefreshView();
-        if (skipped > 0)
+        if (rejectedReason is not null)
+        {
+            ShowNotice(rejectedReason);
+        }
+        else if (skipped > 0)
         {
             ShowNotice(skipped == 1
-                ? "Un archivo no es compatible. Se aceptan imágenes y vídeos."
-                : $"{skipped} archivos no son compatibles. Se aceptan imágenes y vídeos.");
+                ? "Un archivo no es compatible. Se aceptan imágenes, vídeos y fondos web (.awp/.html)."
+                : $"{skipped} archivos no son compatibles. Se aceptan imágenes, vídeos y fondos web (.awp/.html).");
         }
         else if (added > 0)
         {
@@ -425,15 +453,15 @@ public sealed partial class MainWindow : Window
 
     // ---- applying & settings --------------------------------------------------------------
 
-    private void OnItemClick(object sender, ItemClickEventArgs e)
+    private async void OnItemClick(object sender, ItemClickEventArgs e)
     {
         if (e.ClickedItem is WallpaperItem item)
         {
-            Apply(item);
+            await ApplyAsync(item);
         }
     }
 
-    private void Apply(WallpaperItem item)
+    private async Task ApplyAsync(WallpaperItem item)
     {
         if (!File.Exists(item.Path))
         {
@@ -441,8 +469,29 @@ public sealed partial class MainWindow : Window
             return;
         }
 
-        Notice.IsOpen = false;
         _state = _stateStore.Load();
+        if (item.Kind == WallpaperKind.Web)
+        {
+            var resolved = AwpPackage.Resolve(item.Path);
+            if (!resolved.Ok || resolved.Package is null)
+            {
+                ShowNotice(resolved.Error ?? "El fondo web no superó la validación de seguridad.");
+                return;
+            }
+
+            if (!_state.ApprovedWebWallpapers.Contains(item.Path))
+            {
+                var approved = await PromptWebApprovalAsync(resolved.Package);
+                if (!approved)
+                {
+                    return;
+                }
+
+                _state.ApprovedWebWallpapers.Add(item.Path);
+            }
+        }
+
+        Notice.IsOpen = false;
         foreach (var monitor in SelectedMonitors)
         {
             _state.SetAssignment(monitor.Id, monitor.DeviceName, item.Path);
@@ -451,6 +500,23 @@ public sealed partial class MainWindow : Window
         SaveStateAndNotifyEngine();
         EnsureEngine();
         RefreshView();
+    }
+
+    private async Task<bool> PromptWebApprovalAsync(ResolvedWebWallpaper package)
+    {
+        var title = string.IsNullOrWhiteSpace(package.Manifest.Title) ? package.Id : package.Manifest.Title;
+        var authorLine = string.IsNullOrWhiteSpace(package.Manifest.Author) ? string.Empty : $"Autor: {package.Manifest.Author}\n\n";
+        var permissionsText = WebPermissions.DescribeForUser(package.Manifest.Permissions);
+        var dialog = new ContentDialog
+        {
+            Title = $"¿Ejecutar fondo web «{title}»?",
+            Content = $"{authorLine}Se ejecutará en un proceso WebView2 aislado.\n\nPermisos solicitados:\n{permissionsText}",
+            PrimaryButtonText = "Aprobar y aplicar",
+            CloseButtonText = "Cancelar",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = Content.XamlRoot,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
     private void OnClearClick(object sender, RoutedEventArgs e)
@@ -661,11 +727,11 @@ public sealed partial class MainWindow : Window
         MenuCollectionsItem.Items.Add(create);
     }
 
-    private void OnMenuApplyClick(object sender, RoutedEventArgs e)
+    private async void OnMenuApplyClick(object sender, RoutedEventArgs e)
     {
         if (_menuItem is { } item)
         {
-            Apply(item);
+            await ApplyAsync(item);
         }
     }
 
@@ -737,6 +803,7 @@ public sealed partial class MainWindow : Window
             "favorites" => item.IsFavorite,
             "images" => item.Kind == WallpaperKind.Image,
             "videos" => item.Kind == WallpaperKind.Video,
+            "web" => item.Kind == WallpaperKind.Web,
             _ => true,
         };
         if (!inFilter)
