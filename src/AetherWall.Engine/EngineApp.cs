@@ -335,7 +335,8 @@ internal sealed unsafe class EngineApp
             if (File.Exists(path))
             {
                 var fit = _state.GetFit(monitor.Id);
-                wanted[monitor.Id] = new WallpaperRequest(monitor, path, kind, fit, preset.GifCacheBudgetBytes);
+                var webApproved = kind != WallpaperKind.Web || _state.ApprovedWebWallpapers.Contains(path);
+                wanted[monitor.Id] = new WallpaperRequest(monitor, path, kind, fit, preset.GifCacheBudgetBytes, webApproved);
             }
             else
             {
@@ -350,6 +351,7 @@ internal sealed unsafe class EngineApp
                 || !string.Equals(request.Path, window.Request.Path, StringComparison.OrdinalIgnoreCase)
                 || request.Fit != window.Request.Fit
                 || request.GifCacheBudgetBytes != window.Request.GifCacheBudgetBytes
+                || request.WebApproved != window.Request.WebApproved
                 || request.Monitor.Bounds != window.Request.Monitor.Bounds
                 || !window.IsAlive)
             {

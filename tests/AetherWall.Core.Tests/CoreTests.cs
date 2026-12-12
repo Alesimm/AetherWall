@@ -12,6 +12,8 @@ public sealed class MediaFormatsTests
     [InlineData(@"C:\a\clip.WebM", WallpaperKind.Video)]
     [InlineData(@"C:\a\clip.ts", WallpaperKind.Video)]
     [InlineData(@"C:\a\clip.ogv", WallpaperKind.Video)]
+    [InlineData(@"C:\a\scene.awp", WallpaperKind.Web)]
+    [InlineData(@"C:\a\scene.html", WallpaperKind.Web)]
     public void Recognises_supported_types(string path, WallpaperKind expected)
     {
         Assert.True(MediaFormats.TryGetKind(path, out var kind));
@@ -28,7 +30,7 @@ public sealed class MediaFormatsTests
 
     [Theory]
     [InlineData(@"C:\a\run.exe")]
-    [InlineData(@"C:\a\page.html")]
+    [InlineData(@"C:\a\readme.txt")]
     [InlineData(@"C:\a\noextension")]
     public void Rejects_everything_else(string path) => Assert.False(MediaFormats.TryGetKind(path, out _));
 }
@@ -646,5 +648,175 @@ public sealed class VideoCodecProbeTests
         Assert.NotNull(info);
         Assert.Equal("HEVC (H.265)", info.Name);
         Assert.True(info.LikelyRequiresExtension);
+    }
+}
+
+public sealed class WebWallpaperSecurityTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "aetherwall-web-tests-" + Guid.NewGuid().ToString("N"));
+
+    public WebWallpaperSecurityTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir))
+        {
+            Directory.Delete(_dir, recursive: true);
+        }
+    }
+
+    private string CreateAwp(string name, params (string EntryName, byte[] Content, int ExternalAttributes)[] entries)
+    {
+        var path = Path.Combine(_dir, name);
+        using var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create);
+        foreach (var (entryName, content, extAttr) in entries)
+        {
+            var entry = zip.CreateEntry(entryName, System.IO.Compression.CompressionLevel.Optimal);
+            if (extAttr != 0)
+            {
+                entry.ExternalAttributes = extAttr;
+            }
+
+            using var s = entry.Open();
+            s.Write(content);
+        }
+
+        return path;
+    }
+
+    private static byte[] Utf8(string s) => System.Text.Encoding.UTF8.GetBytes(s);
+
+    [Fact]
+    public void Valid_awp_package_extracts_cleanly_and_exposes_manifest_and_preview()
+    {
+        var manifest = """
+            {
+              "Schema": 1,
+              "Id": "starfield",
+              "Type": "web",
+              "Title": "Starfield",
+              "Author": "Aether",
+              "Entry": "index.html",
+              "Preview": "preview.png",
+              "Permissions": ["network:https://api.example.com", "audio"]
+            }
+            """;
+        var awp = CreateAwp("valid.awp",
+            ("aetherwall.json", Utf8(manifest), 0),
+            ("index.html", Utf8("<html><body>ok</body></html>"), 0),
+            ("preview.png", [1, 2, 3, 4], 0));
+
+        var result = AwpPackage.ExtractAndValidate(awp, Path.Combine(_dir, "packages"));
+        Assert.True(result.Ok, result.Error);
+        Assert.NotNull(result.Package);
+        Assert.Equal("starfield", result.Package.Id);
+        Assert.Equal("index.html", result.Package.EntryRelativePath);
+        Assert.NotNull(result.Package.PreviewPath);
+        Assert.True(File.Exists(result.Package.PreviewPath));
+    }
+
+    [Theory]
+    [InlineData("../../evil.txt")]
+    [InlineData("sub/../../escape.html")]
+    [InlineData("/absolute.html")]
+    [InlineData("C:\\windows\\evil.dll")]
+    [InlineData("index.html:hiddenstream")]
+    public void Malicious_path_traversal_and_ads_packages_are_rejected(string badPath)
+    {
+        var manifest = """{"Schema":1,"Type":"web","Entry":"index.html"}""";
+        var awp = CreateAwp("evil-" + Guid.NewGuid().ToString("N") + ".awp",
+            ("aetherwall.json", Utf8(manifest), 0),
+            ("index.html", Utf8("<html></html>"), 0),
+            (badPath, Utf8("pwned"), 0));
+
+        var result = AwpPackage.ExtractAndValidate(awp, Path.Combine(_dir, "packages"));
+        Assert.False(result.Ok);
+    }
+
+    [Fact]
+    public void Symlink_entry_inside_awp_is_rejected()
+    {
+        var manifest = """{"Schema":1,"Type":"web","Entry":"index.html"}""";
+        var symlinkAttr = 0xA1FF << 16; // Unix S_IFLNK
+        var awp = CreateAwp("symlink.awp",
+            ("aetherwall.json", Utf8(manifest), 0),
+            ("index.html", Utf8("/etc/passwd"), symlinkAttr));
+
+        var result = AwpPackage.ExtractAndValidate(awp, Path.Combine(_dir, "packages"));
+        Assert.False(result.Ok);
+    }
+
+    [Fact]
+    public void Zip_bomb_exceeding_compression_ratio_is_rejected()
+    {
+        var manifest = """{"Schema":1,"Type":"web","Entry":"index.html"}""";
+        // 2 MB of zeros compresses to ~2 KB => ratio ~1000x (> 50x limit).
+        var bomb = new byte[2 * 1024 * 1024];
+        var awp = CreateAwp("bomb.awp",
+            ("aetherwall.json", Utf8(manifest), 0),
+            ("index.html", Utf8("<html></html>"), 0),
+            ("payload.bin", bomb, 0));
+
+        var result = AwpPackage.ExtractAndValidate(awp, Path.Combine(_dir, "packages"));
+        Assert.False(result.Ok);
+    }
+
+    [Fact]
+    public void File_count_bomb_is_rejected()
+    {
+        var entries = new List<(string, byte[], int)>
+        {
+            ("aetherwall.json", Utf8("""{"Schema":1,"Type":"web","Entry":"index.html"}"""), 0),
+            ("index.html", Utf8("<html></html>"), 0),
+        };
+        for (var i = 0; i < AwpPackage.MaxFileCount; i++)
+        {
+            entries.Add(($"f{i}.txt", [0], 0));
+        }
+
+        var awp = CreateAwp("many.awp", [.. entries]);
+        var result = AwpPackage.ExtractAndValidate(awp, Path.Combine(_dir, "packages"));
+        Assert.False(result.Ok);
+    }
+
+    [Theory]
+    [InlineData("network:http://insecure.example")]
+    [InlineData("network:https://*")]
+    [InlineData("network:https://a.com/path")]
+    [InlineData("exec")]
+    [InlineData("file:///C:/")]
+    public void Disallowed_or_malformed_permissions_are_rejected(string badPermission)
+    {
+        var manifest = "{\"Schema\":1,\"Type\":\"web\",\"Entry\":\"index.html\",\"Permissions\":[\"" + badPermission + "\"]}";
+        var awp = CreateAwp("perm-" + Guid.NewGuid().ToString("N") + ".awp",
+            ("aetherwall.json", Utf8(manifest), 0),
+            ("index.html", Utf8("<html></html>"), 0));
+
+        var result = AwpPackage.ExtractAndValidate(awp, Path.Combine(_dir, "packages"));
+        Assert.False(result.Ok);
+    }
+
+    [Fact]
+    public void Web_security_policy_blocks_external_navigation_and_unapproved_fetch()
+    {
+        var host = WebSecurityPolicy.VirtualHostFor("demo-01");
+        Assert.Equal("demo-01.wallpaper.aetherwall.local", host);
+
+        // Navigation: only virtual HTTPS origin is allowed.
+        Assert.True(WebSecurityPolicy.IsNavigationAllowed(new Uri($"https://{host}/index.html"), host));
+        Assert.False(WebSecurityPolicy.IsNavigationAllowed(new Uri("https://evil.example/phish"), host));
+        Assert.False(WebSecurityPolicy.IsNavigationAllowed(new Uri($"http://{host}/index.html"), host));
+        Assert.False(WebSecurityPolicy.IsNavigationAllowed(new Uri("file:///C:/Windows/win.ini"), host));
+        Assert.False(WebSecurityPolicy.IsNavigationAllowed(new Uri("javascript:alert(1)"), host));
+
+        // Resource requests: blocked by default, allowed only for approved HTTPS hosts.
+        Assert.False(WebSecurityPolicy.IsResourceRequestAllowed(new Uri("https://tracker.example/ping"), host, []));
+        Assert.True(WebSecurityPolicy.IsResourceRequestAllowed(new Uri($"https://{host}/app.js"), host, []));
+        Assert.True(WebSecurityPolicy.IsResourceRequestAllowed(new Uri("data:image/png;base64,AAAA"), host, []));
+
+        var perms = new[] { "network:https://api.weather.example" };
+        Assert.True(WebSecurityPolicy.IsResourceRequestAllowed(new Uri("https://api.weather.example/v1"), host, perms));
+        Assert.False(WebSecurityPolicy.IsResourceRequestAllowed(new Uri("http://api.weather.example/v1"), host, perms));
+        Assert.False(WebSecurityPolicy.IsResourceRequestAllowed(new Uri("https://other.example/v1"), host, perms));
     }
 }

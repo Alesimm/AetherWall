@@ -9,6 +9,8 @@
   <ItemGroup>
     <!-- Direct3D 11 bindings: uploads still images to the GPU so the desktop compositor can show them. -->
     <PackageReference Include="Vortice.Direct3D11" />
+    <!-- Isolated WebView2 host for web wallpapers (M4). -->
+    <PackageReference Include="Microsoft.Web.WebView2" />
     <!-- Fallback video decoder/player (LGPL-2.1) for codecs Windows Media Foundation lacks (e.g. HEVC/H.265). -->
     <PackageReference Include="Endpne.LibMPV.Windows" GeneratePathProperty="true" />
   </ItemGroup>

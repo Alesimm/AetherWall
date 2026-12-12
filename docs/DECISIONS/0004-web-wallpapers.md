@@ -1,6 +1,6 @@
 # ADR-0004: Fondos web con WebView2 en un proceso aislado
 
-- Estado: Propuesto
+- Estado: Aceptado (implementado en `0.0.6` como proceso hijo `--webhost`)
 - Fecha: 2026-12-09
 
 ## Decisión

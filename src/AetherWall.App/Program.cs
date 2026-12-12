@@ -18,6 +18,12 @@ public static class Program
             return EngineHost.Run();
         }
 
+        // Isolated WebView2 host mode: one child process per web wallpaper (ADR-0004).
+        if (args.Contains(WebHostRunner.CommandLineSwitch, StringComparer.OrdinalIgnoreCase))
+        {
+            return WebHostRunner.Run(args);
+        }
+
         using var mutex = new Mutex(initiallyOwned: true, AppMutexName, out var isFirst);
         if (!isFirst)
         {

@@ -6,7 +6,7 @@
 
 Imágenes · GIF animados · Vídeos · Fondos web y shaders · Varios monitores
 
-`Estado: prototipo 0.0.5. Imágenes, GIF/WebP animados y vídeos (incluyendo HEVC/H.265 vía respaldo LibMPV), SQLite con colecciones, perfiles y suspensión profunda.`
+`Estado: prototipo 0.0.6. Imágenes, GIF/WebP animados, vídeos (incluyendo HEVC/H.265) y fondos web aislados (.awp/.html).`
 
 </div>
 
@@ -40,7 +40,7 @@ Descarga `AetherWall.exe` desde *Releases*, ábrelo, añade una imagen o un víd
 | 📚 | Biblioteca en SQLite (añadir, quitar, aplicar, colecciones) | ✅ Prototipo |
 | ⭐ | Favoritos, filtros, colecciones y búsqueda | ✅ Prototipo |
 | ⚡ | Perfiles Eco / Equilibrado / Alto rendimiento (EcoQoS + suspensión profunda) | ✅ Prototipo |
-| 🌐 | Fondos web (HTML/CSS/JS/WebGL) en un entorno aislado | MVP |
+| 🌐 | Fondos web (HTML/CSS/JS/WebGL y paquetes `.awp`) en un entorno aislado | ✅ Prototipo |
 | 📦 | Instalador sin permisos de administrador y actualizaciones automáticas | MVP |
 | 🔎 | Buscador de fondos en fuentes con licencia libre | Después |
 | ✨ | Shaders nativos y fondos interactivos con el ratón | Después |

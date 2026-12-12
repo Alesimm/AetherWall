@@ -2,13 +2,13 @@
 
 Estado: **propuesta** (pendiente de aprobación, ver ADR-0001 a ADR-0007).
 
-## Estado del prototipo 0.0.3 frente a este diseño
+## Estado del prototipo 0.0.6 frente a este diseño
 
 El prototipo demuestra la idea con el mínimo de piezas. Diferencias con el diseño objetivo:
 
-| Diseño objetivo | Prototipo 0.0.3 |
+| Diseño objetivo | Prototipo 0.0.6 |
 |---|---|
-| `Engine.exe` (NativeAOT) y `App.exe` separados | **Un solo `AetherWall.exe`**: sin argumentos abre la interfaz; con `--engine` es el motor. Código del motor preparado para NativeAOT (pendiente instalar Build Tools C++) |
+| `Engine.exe` (NativeAOT), `App.exe` y `WebHost.exe` separados | **Un solo `AetherWall.exe`** en tres procesos aislados: UI, `--engine` (motor) y `--webhost` (un proceso hijo WebView2 por fondo web). Código preparado para NativeAOT (pendiente Build Tools C++) |
 | IPC por named pipe | **Hecho**: pipe por usuario (`PipeOptions.CurrentUserOnly`) con JSON con longitud prefijada (`CoreJsonContext`) para recarga instantánea y estado en vivo; `state.json` + `FileSystemWatcher` quedan como persistencia y respaldo (ADR-0013) |
 | Biblioteca en SQLite, almacén por contenido | **SQLite (`data\library.db`, modo WAL)** con colecciones y migración automática desde `library.json`; todavía referencia rutas originales sin copiar archivos (ADR-0013) |
 | Monitores por identificador estable | **Hecho**: ruta de interfaz del monitor (`EnumDisplayDevices` con `EDD_GET_DEVICE_INTERFACE_NAME`), refresco dinámico en la UI y ajustes opcionales por pantalla |

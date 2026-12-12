@@ -76,6 +76,13 @@ Todo lo marcado se probó en el monitor secundario (1080p60) con material sinté
 - [x] Refresco automático de la lista de monitores en la app cuando cambian las pantallas con la ventana abierta
 - [x] 77 pruebas automáticas en verde (`Core.Tests` + `Engine.Tests`), compilación Release con `-warnaserror` sin avisos
 
+## Prototipo 0.0.6 (M4 · Fondos web interactivos)
+- [x] Paquetes `.awp` con manifiesto `aetherwall.json` y extracción segura anti *path traversal*, ADS, symlinks y *zip bombs* (`AwpPackage`, pruebas automáticas)
+- [x] Política de seguridad web (`WebSecurityPolicy` / `WebPermissions`): origen virtual HTTPS, navegación externa bloqueada, red bloqueada (403) salvo hosts HTTPS aprobados (pruebas automáticas)
+- [x] Proceso hijo aislado `--webhost` (`WebHostRunner`, `CoreWebView2CompositionController`) con pausa (`TrySuspendAsync`) y terminación completa en suspensión profunda (`WebRenderer`)
+- [x] Aprobación explícita de permisos en la UI, filtro *Web*, etiqueta `WEB` y vista previa desde `preview` del paquete
+- [x] 107 pruebas automáticas en verde (`Core.Tests` + `Engine.Tests`) con suite de paquetes maliciosos
+
 ## Prototipo 0.0.5 (reproducción HEVC/H.265 con LibMPV y suspensión profunda con fotograma congelado)
 - [x] Respaldo automático con `MpvVideoPlayer` (`Endpne.LibMPV.Windows`, LGPL-2.1) cuando Media Foundation falla por códec ausente (HEVC/H.265, 10-bit, etc.), con decodificación hardware `auto-copy` sobre `Windows.UI.Composition` (pruebas automáticas)
 - [x] Umbrales conservadores de suspensión profunda (`Eco` 60 s, `Equilibrado` 5 min, `Alto rendimiento` desactivada) y retención del fotograma pausado congelado al suspender y reanudar (pruebas automáticas). ADR-0014
@@ -98,7 +105,6 @@ Todo lo marcado se probó en el monitor secundario (1080p60) con material sinté
 - [ ] Imágenes AVIF/HEIC; vídeos MKV/WebM/MOV
 
 ## Siguiente
-- [ ] Probar a mano la lista anterior y anotar mediciones reales de suspensión profunda en `docs/BENCHMARKS.md`
+- [ ] Probar a mano la lista anterior (incluido un fondo web `.awp`/`.html` en escritorio interactivo) y anotar mediciones en `docs/BENCHMARKS.md`
+- [ ] Instalador sin admin y actualizaciones automáticas con Velopack (M5 → `v0.1.0-alpha`)
 - [ ] Compilar `Engine.exe` como binario NativeAOT separado (requiere aprobar instalación de VS Build Tools C++)
-- [ ] Fondos web aislados con WebView2 (M4)
-- [ ] Instalador sin admin y actualizaciones con Velopack (M5 → `v0.1.0-alpha`)
