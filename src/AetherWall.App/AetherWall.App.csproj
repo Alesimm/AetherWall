@@ -17,6 +17,8 @@
     <WindowsPackageType>None</WindowsPackageType>
     <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
     <EnableMsixTooling>true</EnableMsixTooling>
+    <!-- Engine uses Win32 managed WebView2 Core (not WinUI XAML WebView2); disable the CsWinRT native_uap projection that collides on publish. -->
+    <WebView2EnableCsWinRTProjection>false</WebView2EnableCsWinRTProjection>
 
     <!-- Program.cs owns Main so the same exe can run as the engine (engine switch) without loading any UI. -->
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
