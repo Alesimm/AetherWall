@@ -198,6 +198,25 @@
                                     DisplayMemberPath="Label"
                                     Header="Ajuste del fondo a la pantalla"
                                     SelectionChanged="OnOptionSelected" />
+                                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                                <StackPanel Spacing="6">
+                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Actualizaciones" />
+                                    <TextBlock
+                                        x:Name="UpdateStatusText"
+                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                        Style="{StaticResource CaptionTextBlockStyle}"
+                                        TextWrapping="Wrap" />
+                                    <ProgressBar
+                                        x:Name="UpdateProgressBar"
+                                        Maximum="100"
+                                        Minimum="0"
+                                        Visibility="Collapsed" />
+                                    <Button
+                                        x:Name="CheckUpdatesButton"
+                                        HorizontalAlignment="Stretch"
+                                        Click="OnCheckUpdatesClick"
+                                        Content="Buscar actualizaciones" />
+                                </StackPanel>
                                 <HyperlinkButton Padding="0" Click="OnOpenLogsClick" Content="Abrir carpeta de registros" />
                             </StackPanel>
                         </Flyout>
@@ -269,6 +288,11 @@
         </Grid>
 
         <StackPanel Grid.Row="3" Margin="32,0,32,12" Spacing="6">
+            <InfoBar x:Name="UpdateNotice" IsOpen="False" Severity="Informational" Title="Actualización disponible">
+                <InfoBar.ActionButton>
+                    <Button x:Name="InstallUpdateButton" Click="OnInstallUpdateClick" Content="Actualizar y reiniciar" Style="{StaticResource AccentButtonStyle}" />
+                </InfoBar.ActionButton>
+            </InfoBar>
             <InfoBar x:Name="Notice" IsOpen="False" Severity="Warning" />
             <InfoBar x:Name="EngineNotice" IsClosable="False" IsOpen="False" Severity="Error" Title="No se pudo mostrar un fondo" />
         </StackPanel>

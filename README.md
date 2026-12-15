@@ -6,7 +6,7 @@
 
 Imágenes · GIF animados · Vídeos · Fondos web y shaders · Varios monitores
 
-`Estado: prototipo 0.0.6. Imágenes, GIF/WebP animados, vídeos (incluyendo HEVC/H.265) y fondos web aislados (.awp/.html).`
+`Estado: v0.1.0-alpha (MVP completo). Imágenes, GIF/WebP animados, vídeos (incluyendo HEVC/H.265), fondos web aislados (.awp/.html) e instalador Velopack con actualizaciones automáticas.`
 
 </div>
 
@@ -22,9 +22,9 @@ Tiene tres pilares:
 2. **No molesta.** Si abres un juego o una app a pantalla completa, bloqueas el PC o se apaga el monitor, el fondo **se detiene de verdad** y libera memoria y GPU. Cerrar la ventana de la app no detiene los fondos: queda un proceso mínimo en la bandeja del sistema.
 3. **Seguro con los juegos.** Es una app normal de Windows: no inyecta nada en otros procesos, no usa hooks ni drivers y no interfiere con los anticheats.
 
-## Probar el prototipo
+## Instalar o probar
 
-Descarga `AetherWall.exe` desde *Releases*, ábrelo, añade una imagen o un vídeo y haz clic en él. Detalles y limitaciones: [docs/INSTALLATION.md](docs/INSTALLATION.md) y [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
+Descarga **`AetherWall-win-Setup.exe`** (instalador por usuario sin permisos de administrador, con actualizaciones automáticas) o **`AetherWall.exe`** (versión portable sin instalación) desde *Releases*, ábrelo, añade una imagen, vídeo o fondo web y haz clic en él. Detalles y limitaciones: [docs/INSTALLATION.md](docs/INSTALLATION.md) y [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## Qué podrá hacer
 
@@ -41,7 +41,7 @@ Descarga `AetherWall.exe` desde *Releases*, ábrelo, añade una imagen o un víd
 | ⭐ | Favoritos, filtros, colecciones y búsqueda | ✅ Prototipo |
 | ⚡ | Perfiles Eco / Equilibrado / Alto rendimiento (EcoQoS + suspensión profunda) | ✅ Prototipo |
 | 🌐 | Fondos web (HTML/CSS/JS/WebGL y paquetes `.awp`) en un entorno aislado | ✅ Prototipo |
-| 📦 | Instalador sin permisos de administrador y actualizaciones automáticas | MVP |
+| 📦 | Instalador sin permisos de administrador y actualizaciones automáticas | ✅ MVP (`0.1.0-alpha`) |
 | 🔎 | Buscador de fondos en fuentes con licencia libre | Después |
 | ✨ | Shaders nativos y fondos interactivos con el ratón | Después |
 | 🧩 | Plugins | Futuro |

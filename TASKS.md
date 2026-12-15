@@ -76,6 +76,12 @@ Todo lo marcado se probó en el monitor secundario (1080p60) con material sinté
 - [x] Refresco automático de la lista de monitores en la app cuando cambian las pantallas con la ventana abierta
 - [x] 77 pruebas automáticas en verde (`Core.Tests` + `Engine.Tests`), compilación Release con `-warnaserror` sin avisos
 
+## v0.1.0-alpha (M5 · Distribución y actualizaciones — MVP completo)
+- [x] Integración de Velopack (`1.2.161`) con *hooks* de ciclo de vida en `Program.cs` (detención limpia del motor por IPC, reparación de `Autostart` tras actualizar, eliminación de `HKCU\...\Run` al desinstalar). ADR-0007
+- [x] Comprobación y aplicación de actualizaciones en la UI (`UpdateConfig`, `UpdateService`, sección *Actualizaciones* en Configuración + barra interactiva «Actualizar y reiniciar») con soporte para modo portable y `AETHERWALL_UPDATE_URL`
+- [x] Herramienta local `vpk` (`.config/dotnet-tools.json`) y script `eng/pack.ps1` para generar `AetherWall-win-Setup.exe`, `.nupkg`, `RELEASES`, `releases.win.json` y `.sha256`
+- [x] 114 pruebas automáticas en verde (`Core.Tests` + `Engine.Tests`)
+
 ## Prototipo 0.0.6 (M4 · Fondos web interactivos)
 - [x] Paquetes `.awp` con manifiesto `aetherwall.json` y extracción segura anti *path traversal*, ADS, symlinks y *zip bombs* (`AwpPackage`, pruebas automáticas)
 - [x] Política de seguridad web (`WebSecurityPolicy` / `WebPermissions`): origen virtual HTTPS, navegación externa bloqueada, red bloqueada (403) salvo hosts HTTPS aprobados (pruebas automáticas)
@@ -105,6 +111,6 @@ Todo lo marcado se probó en el monitor secundario (1080p60) con material sinté
 - [ ] Imágenes AVIF/HEIC; vídeos MKV/WebM/MOV
 
 ## Siguiente
-- [ ] Probar a mano la lista anterior (incluido un fondo web `.awp`/`.html` en escritorio interactivo) y anotar mediciones en `docs/BENCHMARKS.md`
-- [ ] Instalador sin admin y actualizaciones automáticas con Velopack (M5 → `v0.1.0-alpha`)
+- [ ] Probar a mano la lista anterior (incluido un fondo web `.awp`/`.html` y el flujo instalar → actualizar → desinstalar con `AetherWall-win-Setup.exe`) y anotar mediciones en `docs/BENCHMARKS.md`
 - [ ] Compilar `Engine.exe` como binario NativeAOT separado (requiere aprobar instalación de VS Build Tools C++)
+- [ ] Opcional post-MVP: buscador de fondos (M6), shaders HLSL (M7), SDK de plugins (M8)

@@ -820,3 +820,49 @@ public sealed class WebWallpaperSecurityTests : IDisposable
         Assert.False(WebSecurityPolicy.IsResourceRequestAllowed(new Uri("https://other.example/v1"), host, perms));
     }
 }
+
+public sealed class UpdateConfigTests
+{
+    [Fact]
+    public void Defaults_to_github_repository_feed_without_token()
+    {
+        var spec = UpdateConfig.Resolve(_ => null);
+
+        Assert.Equal(UpdateSourceKind.GitHub, spec.Kind);
+        Assert.Equal(UpdateConfig.DefaultRepositoryUrl, spec.Location);
+        Assert.Null(spec.AccessToken);
+        Assert.True(spec.IncludePrereleases);
+    }
+
+    [Fact]
+    public void Uses_github_token_when_environment_variable_is_set()
+    {
+        var spec = UpdateConfig.Resolve(name => name == UpdateConfig.GitHubTokenEnvVar ? "ghp_test_token" : null);
+
+        Assert.Equal(UpdateSourceKind.GitHub, spec.Kind);
+        Assert.Equal("ghp_test_token", spec.AccessToken);
+    }
+
+    [Fact]
+    public void Override_url_resolves_http_and_local_directory_sources()
+    {
+        var httpSpec = UpdateConfig.Resolve(name => name == UpdateConfig.UpdateUrlEnvVar ? "https://updates.example/aetherwall" : null);
+        Assert.Equal(UpdateSourceKind.Url, httpSpec.Kind);
+        Assert.Equal("https://updates.example/aetherwall", httpSpec.Location);
+
+        var localSpec = UpdateConfig.Resolve(name => name == UpdateConfig.UpdateUrlEnvVar ? @"D:\AetherWall-dev\artifacts\velopack" : null);
+        Assert.Equal(UpdateSourceKind.LocalDirectory, localSpec.Kind);
+        Assert.Equal(@"D:\AetherWall-dev\artifacts\velopack", localSpec.Location);
+    }
+
+    [Theory]
+    [InlineData("0.1.0-alpha+16f68331c17b", "v0.1.0-alpha")]
+    [InlineData("1.0.0+abcdef", "v1.0.0")]
+    [InlineData("v0.2.0", "v0.2.0")]
+    [InlineData(null, "v0.1.0")]
+    public void Formats_display_version_without_build_metadata(string? info, string expected)
+    {
+        var formatted = UpdateConfig.FormatDisplayVersion(info, new Version(0, 1, 0, 0));
+        Assert.Equal(expected, formatted);
+    }
+}
