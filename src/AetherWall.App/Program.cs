@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using AetherWall.Engine;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Velopack;
 
 namespace AetherWall.App;
 
@@ -12,6 +13,25 @@ public static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        // Velopack lifecycle hooks (install, update, uninstall). Must run before any other logic;
+        // exits immediately when invoked with --veloapp-* flags and returns in <1 ms otherwise.
+        VelopackApp.Build()
+            .SetArgs(args)
+            .OnBeforeUpdateFastCallback(_ => UpdateService.StopEngineBestEffort())
+            .OnAfterUpdateFastCallback(_ =>
+            {
+                if (Environment.ProcessPath is { } exe)
+                {
+                    Autostart.Default.RepairPath(exe);
+                }
+            })
+            .OnBeforeUninstallFastCallback(_ =>
+            {
+                UpdateService.StopEngineBestEffort();
+                Autostart.Default.Disable();
+            })
+            .Run();
+
         // Engine mode: no XAML, no window, just the wallpapers and the tray icon.
         if (args.Contains(EngineHost.CommandLineSwitch, StringComparer.OrdinalIgnoreCase))
         {

@@ -51,6 +51,9 @@ public sealed partial class MainWindow : Window
     private readonly Library _library = Library.OpenDefault();
     private readonly JsonStore<AppState> _stateStore = Stores.State();
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly UpdateService _updates = new();
+    private Velopack.UpdateInfo? _pendingUpdate;
+    private bool _checkingOrUpdating;
     private IReadOnlyList<MonitorInfo> _monitors = [];
     private AppState _state;
     private WallpaperItem? _menuItem;
@@ -67,7 +70,10 @@ public sealed partial class MainWindow : Window
 
         _state = _stateStore.Load();
         Gallery.ItemsSource = _items;
-        VersionText.Text = "Prototipo " + (Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.3");
+        VersionText.Text = UpdateService.CurrentVersion;
+        UpdateStatusText.Text = _updates.IsInstalled
+            ? $"{UpdateService.CurrentVersion} · Instalado (actualizaciones automáticas)"
+            : $"{UpdateService.CurrentVersion} · Modo portable";
 
         PauseBox.ItemsSource = PauseChoices;
         FitBox.ItemsSource = FitChoices;
@@ -93,6 +99,11 @@ public sealed partial class MainWindow : Window
         _statusTimer.Tick += async (_, _) => await RefreshStatusAsync();
         _statusTimer.Start();
         Closed += (_, _) => _statusTimer.Stop();
+
+        if (_updates.IsInstalled)
+        {
+            _ = CheckForUpdatesAsync(silent: true);
+        }
     }
 
     private MonitorInfo? SelectedSingleMonitor =>
@@ -824,6 +835,92 @@ public sealed partial class MainWindow : Window
     {
         Directory.CreateDirectory(AppPaths.LogsDir);
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{AppPaths.LogsDir}\"") { UseShellExecute = false })?.Dispose();
+    }
+
+    // ---- updates (Velopack) ---------------------------------------------------------------
+
+    private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e) =>
+        await CheckForUpdatesAsync(silent: false);
+
+    private async Task CheckForUpdatesAsync(bool silent)
+    {
+        if (_checkingOrUpdating)
+        {
+            return;
+        }
+
+        _checkingOrUpdating = true;
+        CheckUpdatesButton.IsEnabled = false;
+        if (!silent)
+        {
+            UpdateStatusText.Text = "Buscando actualizaciones...";
+        }
+
+        try
+        {
+            var result = await _updates.CheckForUpdatesAsync();
+            switch (result.Status)
+            {
+                case UpdateCheckStatus.UpdateAvailable when result.UpdateInfo is not null:
+                    _pendingUpdate = result.UpdateInfo;
+                    UpdateStatusText.Text = result.Message;
+                    UpdateNotice.Message = $"Hay una nueva versión lista ({result.TargetVersion}). Al actualizar se reiniciará AetherWall.";
+                    UpdateNotice.IsOpen = true;
+                    break;
+                case UpdateCheckStatus.PortableMode:
+                case UpdateCheckStatus.UpToDate:
+                    UpdateStatusText.Text = result.Message;
+                    break;
+                case UpdateCheckStatus.Error:
+                    if (!silent)
+                    {
+                        UpdateStatusText.Text = result.Message;
+                    }
+                    break;
+            }
+        }
+        finally
+        {
+            CheckUpdatesButton.IsEnabled = true;
+            _checkingOrUpdating = false;
+        }
+    }
+
+    private async void OnInstallUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (_checkingOrUpdating || _pendingUpdate is not { } info)
+        {
+            return;
+        }
+
+        _checkingOrUpdating = true;
+        CheckUpdatesButton.IsEnabled = false;
+        InstallUpdateButton.IsEnabled = false;
+        UpdateProgressBar.Value = 0;
+        UpdateProgressBar.Visibility = Visibility.Visible;
+        UpdateStatusText.Text = "Descargando actualización...";
+
+        try
+        {
+            await _updates.DownloadAndApplyAsync(info, progress =>
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    UpdateProgressBar.Value = progress;
+                    UpdateStatusText.Text = $"Descargando actualización... {progress}%";
+                });
+            });
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TimeoutException)
+        {
+            Log.Error("Failed to download or apply update", ex);
+            UpdateStatusText.Text = "No se pudo descargar la actualización.";
+            ShowNotice("No se pudo descargar o aplicar la actualización. Revisa los registros.");
+            UpdateProgressBar.Visibility = Visibility.Collapsed;
+            CheckUpdatesButton.IsEnabled = true;
+            InstallUpdateButton.IsEnabled = true;
+            _checkingOrUpdating = false;
+        }
     }
 
     // ---- view state -----------------------------------------------------------------------

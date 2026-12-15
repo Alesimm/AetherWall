@@ -4,6 +4,15 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.1.0-alpha] - 2026-12-15
+Hito M5 (Distribución y actualizaciones — **MVP completo**): instalador por usuario sin administrador con Velopack, actualizaciones automáticas desde la interfaz y desinstalación limpia.
+
+### Added
+- **Instalador y actualizaciones con Velopack (`1.2.161`)**: integración de `VelopackApp` en `Program.cs` con *hooks* de ciclo de vida (detención limpia del motor por IPC antes de actualizar o desinstalar, actualización automática de la ruta de inicio con Windows y limpieza de `HKCU\...\Run` al desinstalar). ADR-0007.
+- **Actualizador integrado en la UI (`UpdateConfig`, `UpdateService`)**: comprobación automática al abrir la app (cuando está instalada), sección *Actualizaciones* en el menú de Configuración con botón manual, barra de progreso de descarga y aviso interactivo «Actualizar y reiniciar». En modo portable informa limpiamente sin fallar.
+- **Script de empaquetado `eng/pack.ps1` y herramienta local `vpk`**: genera `AetherWall-win-Setup.exe`, paquete `.nupkg`, `RELEASES`, `releases.win.json` y `.sha256` mediante `.config/dotnet-tools.json` sin instalaciones globales.
+- **Pruebas unitarias de `UpdateConfig`**: resolución de origen (GitHub, URL HTTP/HTTPS, carpeta local, token por variable de entorno) y formato de versión (`114 pruebas` en verde).
+
 ## [0.0.6] - 2026-12-12
 Hito M4 (Fondos web interactivos): soporte para fondos web (`.awp` y `.html`) en proceso WebView2 aislado, validación de seguridad y aprobación explícita de permisos.
 
