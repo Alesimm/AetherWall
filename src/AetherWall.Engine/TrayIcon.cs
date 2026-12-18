@@ -22,18 +22,32 @@ internal sealed class TrayIcon : IDisposable
     public TrayIcon(nint hwnd)
     {
         _hwnd = hwnd;
-        if (Environment.ProcessPath is { } exe && Native.ExtractIconExW(exe, 0, out var large, out var small, 1) > 0 && small != 0)
+        var trayIcoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AetherWallTray.ico");
+        if (File.Exists(trayIcoPath))
         {
-            _icon = small;
-            _ownsIcon = true;
-            if (large != 0)
+            var custom = Native.LoadImageW(0, trayIcoPath, Native.IMAGE_ICON, 32, 32, Native.LR_LOADFROMFILE);
+            if (custom != 0)
             {
-                Native.DestroyIcon(large);
+                _icon = custom;
+                _ownsIcon = true;
             }
         }
-        else
+
+        if (_icon == 0)
         {
-            _icon = Native.LoadIconW(0, 32512 /* IDI_APPLICATION */);
+            if (Environment.ProcessPath is { } exe && Native.ExtractIconExW(exe, 0, out var large, out var small, 1) > 0 && small != 0)
+            {
+                _icon = small;
+                _ownsIcon = true;
+                if (large != 0)
+                {
+                    Native.DestroyIcon(large);
+                }
+            }
+            else
+            {
+                _icon = Native.LoadIconW(0, 32512 /* IDI_APPLICATION */);
+            }
         }
 
         Show();

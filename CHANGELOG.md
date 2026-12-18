@@ -4,6 +4,17 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.3.0-alpha] - 2026-12-18
+### Added
+- **Barra lateral desplegable al pasar el ratón**: riel compacto de iconos (`64` px) que se despliega suavemente (`212` px, `CubicEase`) al acercar el cursor revelando las etiquetas y vuelve a contraerse al retirarlo, sin desplazar ni mover las tarjetas de la galería.
+- **Ventanas modales animadas centradas**: todos los avisos, errores y alertas de actualización se despliegan en el centro con fondo atenuado, animación de escala/traslación fluida y botón `×` para cerrar.
+- **Comprobación automática periódica de actualizaciones**: consulta GitHub Releases al iniciar y cada 10 minutos en segundo plano, mostrando automáticamente el modal centrado con **Actualizar ahora** y barra de progreso en vivo.
+- **Nuevo icono dedicado para la bandeja del sistema (`AetherWallTray.ico`)**: luna creciente marfil con contorno negro grueso e insignia roja bermellón con la **A** de AetherWall.
+- **Metadatos de resolución en tarjetas**: muestra el tipo y resolución real debajo de cada fondo (`Vídeo, 1920×1080`, `Imagen, 3840×2160`).
+
+### Changed
+- **Paleta obsidiana + coral (`#0E0F11` / `#0A0B0D` / `#F07D63`)** con cabecera limpia (`Biblioteca`, selector de pantallas, búsqueda, `+ Añadir`), fila de píldoras de colecciones, controles rápidos (`Pausar` / `Quitar fondo`) y tarjeta punteada `+ Añadir fondo`.
+
 ## [0.2.2-alpha] - 2026-12-18
 ### Changed
 - **Nuevo diseño visual editorial (obsidiana + durazno cálido)**:
