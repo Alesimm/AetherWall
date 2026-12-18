@@ -4,6 +4,10 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.2.1-alpha] - 2026-12-18
+### Changed
+- **Icono de marca más visible**: ampliado el icono lateral junto a «AetherWall» (`22×22` → `34×34` px) y ajustada la cabecera de la barra lateral (`58` px) para mayor presencia visual.
+
 ## [0.2.0-alpha] - 2026-12-18
 Rediseño visual profesional oscuro, nueva identidad artesanal, miniaturas de vídeo con respaldo LibMPV y actualizaciones automáticas para el repositorio público.
 
