@@ -48,8 +48,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Assets\AetherWallMark.png" />
-    <Content Include="Assets\AetherWallTray.ico" />
+    <!-- Loaded from disk at run time (sidebar logo and tray icon), so they must travel with the app. -->
+    <Content Include="Assets\AetherWallMark.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="Assets\AetherWallTray.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

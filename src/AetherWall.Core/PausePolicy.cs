@@ -15,16 +15,32 @@ public enum MonitorPowerState
 public sealed class DeepSuspendTracker
 {
     private TimeSpan? _pausedSince;
+    private TimeSpan? _pauseWantedSince;
 
     public MonitorPowerState State { get; private set; } = MonitorPowerState.Running;
 
-    public MonitorPowerState Update(bool shouldPause, TimeSpan now, TimeSpan deepSuspendAfter)
+    /// <summary>
+    /// Advances the state. <paramref name="pauseDelay"/> is a debounce: a running monitor only pauses once the
+    /// request to pause has been steady for that long, so the quick pause/resume flapping that Windows produces
+    /// while windows minimise or restore never reaches the player (no flicker). Resuming is always immediate.
+    /// </summary>
+    public MonitorPowerState Update(bool shouldPause, TimeSpan now, TimeSpan deepSuspendAfter, TimeSpan pauseDelay = default)
     {
         if (!shouldPause)
         {
             _pausedSince = null;
+            _pauseWantedSince = null;
             State = MonitorPowerState.Running;
             return State;
+        }
+
+        if (State == MonitorPowerState.Running && pauseDelay > TimeSpan.Zero)
+        {
+            _pauseWantedSince ??= now;
+            if (now - _pauseWantedSince.Value < pauseDelay)
+            {
+                return State;
+            }
         }
 
         _pausedSince ??= now;
@@ -47,6 +63,7 @@ public sealed class DeepSuspendTracker
     public void Reset()
     {
         _pausedSince = null;
+        _pauseWantedSince = null;
         State = MonitorPowerState.Running;
     }
 }

@@ -57,10 +57,10 @@ internal sealed class WallpaperWindow : IDisposable
     /// <summary>
     /// Advances the power state (Running / Paused / DeepSuspended). Returns true when transitioning into DeepSuspended.
     /// </summary>
-    public bool UpdatePowerState(bool shouldPause, TimeSpan now, TimeSpan deepSuspendAfter)
+    public bool UpdatePowerState(bool shouldPause, TimeSpan now, TimeSpan deepSuspendAfter, TimeSpan pauseDelay = default)
     {
         var previous = _power.State;
-        var next = _power.Update(shouldPause, now, deepSuspendAfter);
+        var next = _power.Update(shouldPause, now, deepSuspendAfter, pauseDelay);
         if (next == previous)
         {
             return false;

@@ -824,6 +824,26 @@ public sealed class WebWallpaperSecurityTests : IDisposable
 public sealed class UpdateConfigTests
 {
     [Fact]
+    public void Pause_is_debounced_but_resume_is_immediate()
+    {
+        var tracker = new DeepSuspendTracker();
+        var delay = TimeSpan.FromMilliseconds(700);
+        var never = TimeSpan.FromSeconds(-1);
+
+        // A short flap (pause wanted, then not) never pauses the player.
+        Assert.Equal(MonitorPowerState.Running, tracker.Update(true, TimeSpan.FromMilliseconds(0), never, delay));
+        Assert.Equal(MonitorPowerState.Running, tracker.Update(true, TimeSpan.FromMilliseconds(300), never, delay));
+        Assert.Equal(MonitorPowerState.Running, tracker.Update(false, TimeSpan.FromMilliseconds(400), never, delay));
+
+        // A steady request pauses once the delay has passed.
+        Assert.Equal(MonitorPowerState.Running, tracker.Update(true, TimeSpan.FromMilliseconds(500), never, delay));
+        Assert.Equal(MonitorPowerState.Paused, tracker.Update(true, TimeSpan.FromMilliseconds(1300), never, delay));
+
+        // Resuming is immediate.
+        Assert.Equal(MonitorPowerState.Running, tracker.Update(false, TimeSpan.FromMilliseconds(1301), never, delay));
+    }
+
+    [Fact]
     public void Defaults_to_github_repository_feed_without_token()
     {
         var spec = UpdateConfig.Resolve(_ => null);
