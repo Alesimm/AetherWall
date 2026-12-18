@@ -18,6 +18,7 @@ internal sealed unsafe class EngineApp
     private const uint ShutdownMessage = Native.WM_APP + 4;
     private const nuint PollTimer = 1, ReloadTimer = 2, ReattachTimer = 3, TrimTimer = 4;
     private const uint PollIntervalMs = 500;
+    private static readonly TimeSpan PauseSettleDelay = TimeSpan.FromMilliseconds(700);
     private const int MaxAttachAttempts = 60; // x 2 s: Explorer can take a while to come up right after signing in
     private static readonly Guid ConsoleDisplayState = new("6fe69556-704a-47a0-8f24-c28d936fda47");
 
@@ -413,7 +414,10 @@ internal sealed unsafe class EngineApp
                 DisplayOff: _displayOff || _suspended,
                 HiddenByWindows: needsWindowWatch && PausePolicy.IsHidden(monitor.Bounds, monitor.WorkArea, opaque, pauseMode)));
 
-            if (window.UpdatePowerState(shouldPause, now, preset.DeepSuspendAfter))
+            // Window events fire in bursts while windows minimise/restore; a short debounce on pausing keeps the
+            // wallpaper from blinking. Pauses requested by the user, lock or display-off apply at once.
+            var immediate = _userPaused || _locked || _displayOff || _suspended;
+            if (window.UpdatePowerState(shouldPause, now, preset.DeepSuspendAfter, immediate ? TimeSpan.Zero : PauseSettleDelay))
             {
                 anyDeepSuspendedJustNow = true;
             }

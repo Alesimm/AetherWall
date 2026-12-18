@@ -4,6 +4,17 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.3.1-alpha] - 2026-12-18
+### Fixed
+- **Icono de la bandeja y logo de la barra lateral no aparecían en la versión instalada**: los archivos `AetherWallTray.ico` y `AetherWallMark.png` no se copiaban al publicar (`Assets\` quedaba vacío). Ahora se incluyen en la salida y el logo se carga desde disco.
+- **Parpadeo del fondo al minimizar/restaurar ventanas**: la pausa por ventanas se aplica con un pequeño retardo (700 ms) para absorber las ráfagas de eventos de Windows; reanudar sigue siendo inmediato. Prueba automática añadida.
+
+### Changed
+- **Interfaz más compacta y ordenada**: «Biblioteca» más grande (`30` px), selector de pantalla y botón «Añadir» más pequeños (`32` px de alto, esquinas de `8` px), buscador propio redondeado entre ambos, píldoras de colecciones más pequeñas y márgenes unificados.
+- **Barra inferior más limpia**: se elimina el texto «Activo, MB, en pausa»; el estado del motor queda solo en el punto verde de la barra lateral.
+- **Animación de la barra lateral al quitar el ratón**: breve periodo de gracia, las etiquetas se desvanecen primero y la barra se recoge con un movimiento suave; si el cursor vuelve a entrar continúa desde donde estaba, sin saltos.
+- **Comprobación de actualizaciones menos frecuente**: una al abrir y después cada 6 horas.
+
 ## [0.3.0-alpha] - 2026-12-18
 ### Added
 - **Barra lateral desplegable al pasar el ratón**: riel compacto de iconos (`64` px) que se despliega suavemente (`212` px, `CubicEase`) al acercar el cursor revelando las etiquetas y vuelve a contraerse al retirarlo, sin desplazar ni mover las tarjetas de la galería.

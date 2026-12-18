@@ -51,7 +51,7 @@ public sealed partial class MainWindow : Window
     private readonly Library _library = Library.OpenDefault();
     private readonly JsonStore<AppState> _stateStore = Stores.State();
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(2) };
-    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(10) };
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
     private readonly UpdateService _updates = new();
     private UpdateCheckResult? _pendingUpdate;
     private string? _lastPromptedUpdateVersion;
@@ -78,6 +78,7 @@ public sealed partial class MainWindow : Window
         ConfigureWindow();
 
         _state = _stateStore.Load();
+        LoadBrandLogo();
         Gallery.ItemsSource = _items;
         VersionText.Text = UpdateService.CurrentVersion;
         SettingsModeText.Text = _updates.IsInstalled ? "Instalado" : "Modo portable";
@@ -130,6 +131,16 @@ public sealed partial class MainWindow : Window
         (CollectionBox.SelectedItem as Choice<string?>)?.Value;
 
     // ---- window ---------------------------------------------------------------------------
+
+    /// <summary>The sidebar logo is read from the app folder (the app is unpackaged, so ms-appx is not reliable).</summary>
+    private void LoadBrandLogo()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "Assets", "AetherWallMark.png");
+        if (File.Exists(path))
+        {
+            RailLogo.Source = new BitmapImage(new Uri(path));
+        }
+    }
 
     private void ConfigureWindow()
     {
@@ -856,22 +867,6 @@ public sealed partial class MainWindow : Window
 
     private void AnimateSidebar(bool expanded)
     {
-        _sidebarStoryboard?.Stop();
-        var sb = new Storyboard();
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var duration = TimeSpan.FromMilliseconds(expanded ? 220 : 190);
-
-        var widthAnim = new DoubleAnimation
-        {
-            To = expanded ? 212 : 64,
-            Duration = duration,
-            EasingFunction = ease,
-            EnableDependentAnimation = true,
-        };
-        Storyboard.SetTarget(widthAnim, SidebarRail);
-        Storyboard.SetTargetProperty(widthAnim, "Width");
-        sb.Children.Add(widthAnim);
-
         TextBlock[] labels =
         [
             RailBrandLabel,
@@ -883,20 +878,66 @@ public sealed partial class MainWindow : Window
             RailLabelSettings,
             RailStatusLabel,
         ];
-        var labelDuration = TimeSpan.FromMilliseconds(expanded ? 180 : 120);
+
+        // Freeze whatever the previous animation reached so a quick in/out of the cursor continues from the
+        // current position instead of snapping back to the resting size first.
+        var currentWidth = SidebarRail.ActualWidth;
+        var currentOpacity = RailBrandLabel.Opacity;
+        _sidebarStoryboard?.Stop();
+        SidebarRail.Width = currentWidth;
+        foreach (var label in labels)
+        {
+            label.Opacity = currentOpacity;
+        }
+
+        var targetWidth = expanded ? 212.0 : 64.0;
+        var targetOpacity = expanded ? 1.0 : 0.0;
+        var sb = new Storyboard();
+
+        // Opening: quick and decisive. Closing: a short grace period (so brushing past the edge does not
+        // collapse it), labels fade first, then the rail glides back in with a soft ease-in-out.
+        var widthAnim = new DoubleAnimation
+        {
+            To = targetWidth,
+            Duration = TimeSpan.FromMilliseconds(expanded ? 240 : 320),
+            BeginTime = expanded ? TimeSpan.Zero : TimeSpan.FromMilliseconds(180),
+            EasingFunction = expanded
+                ? new CubicEase { EasingMode = EasingMode.EaseOut }
+                : new CubicEase { EasingMode = EasingMode.EaseInOut },
+            EnableDependentAnimation = true,
+        };
+        Storyboard.SetTarget(widthAnim, SidebarRail);
+        Storyboard.SetTargetProperty(widthAnim, "Width");
+        sb.Children.Add(widthAnim);
+
         foreach (var label in labels)
         {
             var fade = new DoubleAnimation
             {
-                To = expanded ? 1.0 : 0.0,
-                Duration = labelDuration,
-                BeginTime = expanded ? TimeSpan.FromMilliseconds(40) : TimeSpan.Zero,
-                EasingFunction = ease,
+                To = targetOpacity,
+                Duration = TimeSpan.FromMilliseconds(expanded ? 200 : 140),
+                BeginTime = expanded ? TimeSpan.FromMilliseconds(70) : TimeSpan.FromMilliseconds(120),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
             };
             Storyboard.SetTarget(fade, label);
             Storyboard.SetTargetProperty(fade, "Opacity");
             sb.Children.Add(fade);
         }
+
+        sb.Completed += (_, _) =>
+        {
+            if (!ReferenceEquals(_sidebarStoryboard, sb))
+            {
+                return;
+            }
+
+            sb.Stop();
+            SidebarRail.Width = targetWidth;
+            foreach (var label in labels)
+            {
+                label.Opacity = targetOpacity;
+            }
+        };
 
         _sidebarStoryboard = sb;
         sb.Begin();
@@ -969,7 +1010,7 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    private void OnSearchChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => RefreshView();
+    private void OnSearchChanged(object sender, TextChangedEventArgs e) => RefreshView();
 
     private bool Matches(WallpaperItem item)
     {
@@ -1292,13 +1333,8 @@ public sealed partial class MainWindow : Window
             var running = EngineHost.IsRunning();
             IpcResponse? ipc = running ? await IpcClient.SendAsync(new IpcRequest(IpcCommands.Status)) : null;
 
-            var ramMb = ipc is { WorkingSetBytes: > 0 } ? $", {ipc.WorkingSetBytes / (1024 * 1024)} MB" : string.Empty;
-            var deepNote = ipc is { DeepSuspendedMonitors: > 0 } ? " · en pausa" : string.Empty;
-
             var dotBrush = new SolidColorBrush(running ? ColorHelper.FromArgb(255, 74, 222, 128) : ColorHelper.FromArgb(255, 93, 96, 104));
-            StatusDot.Fill = dotBrush;
             RailStatusDot.Fill = dotBrush;
-            StatusText.Text = running ? $"Activo{ramMb}{deepNote}" : "Inactivo";
             RailStatusLabel.Text = running ? "Activo" : "Inactivo";
 
             var sourceProblems = ipc?.Problems ?? _statusStore.Load().Problems;
