@@ -4,6 +4,13 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.2.2-alpha] - 2026-12-18
+### Changed
+- **Nuevo diseño visual editorial (obsidiana + durazno cálido)**:
+  - Cabecera superior minimalista con pestañas horizontales subrayadas (`Todos`, `Favoritos`, `Imágenes`, `Vídeos`, `Web`), búsqueda desplegable, botón `+ Añadir` y acceso directo a Configuración.
+  - Banner superior **«En uso ahora»** con la obra activa de fondo, título editorial *serif* (`Georgia`), menú rápido **Cambiar fondo** y botón interactivo **Pausar / Reanudar** por IPC.
+  - Galería agrupada por tipo (**Vídeos**, **Imágenes** con tarjeta `+ Añadir imagen`, **Web**) con títulos limpios debajo de cada miniatura, borde durazno e insignia **✓ En uso**, y barra de estado minimalista al pie.
+
 ## [0.2.1-alpha] - 2026-12-18
 ### Changed
 - **Icono de marca más visible**: ampliado el icono lateral junto a «AetherWall» (`22×22` → `34×34` px) y ajustada la cabecera de la barra lateral (`58` px) para mayor presencia visual.

@@ -19,6 +19,22 @@ public sealed partial class WallpaperItem(LibraryItem item) : INotifyPropertyCha
 
     public string Name { get; } = System.IO.Path.GetFileNameWithoutExtension(item.Path);
 
+    /// <summary>Human label for the bottom-left card pill.</summary>
+    public string KindLabel { get; } = item.Kind switch
+    {
+        WallpaperKind.Video => "Vídeo",
+        WallpaperKind.Web => "Web",
+        _ => System.IO.Path.GetExtension(item.Path).Equals(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF" : "Imagen",
+    };
+
+    /// <summary>Segoe Fluent Icons glyph matching the card media type.</summary>
+    public string KindGlyph { get; } = item.Kind switch
+    {
+        WallpaperKind.Video => "\uE714",
+        WallpaperKind.Web => "\uE774",
+        _ => "\uEB9F",
+    };
+
     /// <summary>Small label on the card for wallpapers that move; empty for stills.</summary>
     public string Badge { get; } = item.Kind switch
     {

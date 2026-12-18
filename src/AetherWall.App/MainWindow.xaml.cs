@@ -45,7 +45,9 @@ public sealed partial class MainWindow : Window
     ];
 
     private readonly List<WallpaperItem> _all = [];
-    private readonly ObservableCollection<WallpaperItem> _items = [];
+    private readonly ObservableCollection<WallpaperItem> _videoItems = [];
+    private readonly ObservableCollection<WallpaperItem> _imageItems = [];
+    private readonly ObservableCollection<WallpaperItem> _webItems = [];
     private readonly JsonStore<EngineStatus> _statusStore = Stores.Status();
     private readonly Library _library = Library.OpenDefault();
     private readonly JsonStore<AppState> _stateStore = Stores.State();
@@ -55,6 +57,7 @@ public sealed partial class MainWindow : Window
     private UpdateCheckResult? _pendingUpdate;
     private string _activeFilter = "all";
     private bool _showingSettings;
+    private bool _manualPaused;
     private bool _checkingOrUpdating;
     private IReadOnlyList<MonitorInfo> _monitors = [];
     private AppState _state;
@@ -71,7 +74,9 @@ public sealed partial class MainWindow : Window
         ConfigureWindow();
 
         _state = _stateStore.Load();
-        Gallery.ItemsSource = _items;
+        VideosGrid.ItemsSource = _videoItems;
+        ImagesGrid.ItemsSource = _imageItems;
+        WebGrid.ItemsSource = _webItems;
         VersionText.Text = UpdateService.CurrentVersion;
         SettingsModeText.Text = _updates.IsInstalled ? "Instalado" : "Modo portable";
         UpdateStatusText.Text = $"{UpdateService.CurrentVersion} · Comprobando actualizaciones...";
@@ -246,7 +251,7 @@ public sealed partial class MainWindow : Window
         _ = LoadThumbnailAsync(card);
     }
 
-    private static async Task LoadThumbnailAsync(WallpaperItem card)
+    private async Task LoadThumbnailAsync(WallpaperItem card)
     {
         try
         {
@@ -269,6 +274,11 @@ public sealed partial class MainWindow : Window
                 var bitmap = new BitmapImage();
                 await bitmap.SetSourceAsync(thumbnail);
                 card.Thumbnail = bitmap;
+                if (card.IsActive)
+                {
+                    RefreshHeroBanner();
+                }
+
                 return;
             }
 
@@ -281,6 +291,10 @@ public sealed partial class MainWindow : Window
                 {
                     var bitmap = new BitmapImage(new Uri(cachedPng));
                     card.Thumbnail = bitmap;
+                    if (card.IsActive)
+                    {
+                        RefreshHeroBanner();
+                    }
                 }
             }
         }
@@ -818,7 +832,7 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    // ---- navigation, search and filters ---------------------------------------------------
+    // ---- navigation, hero banner, search and filters --------------------------------------
 
     private void OnNavFilterClick(object sender, RoutedEventArgs e)
     {
@@ -833,8 +847,78 @@ public sealed partial class MainWindow : Window
 
     private void OnNavSettingsClick(object sender, RoutedEventArgs e)
     {
-        _showingSettings = true;
+        _showingSettings = !_showingSettings;
         UpdateNavVisuals();
+    }
+
+    private void OnSettingsBackClick(object sender, RoutedEventArgs e)
+    {
+        _showingSettings = false;
+        UpdateNavVisuals();
+    }
+
+    private void OnSearchToggleClick(object sender, RoutedEventArgs e)
+    {
+        if (SearchBox.Visibility == Visibility.Visible)
+        {
+            SearchBox.Text = string.Empty;
+            SearchBox.Visibility = Visibility.Collapsed;
+            RefreshView();
+        }
+        else
+        {
+            if (_showingSettings)
+            {
+                _showingSettings = false;
+                UpdateNavVisuals();
+            }
+
+            SearchBox.Visibility = Visibility.Visible;
+            SearchBox.Focus(FocusState.Programmatic);
+        }
+    }
+
+    private void OnHeroChangeClick(object sender, RoutedEventArgs e)
+    {
+        HeroMonitorSubMenu.Items.Clear();
+        if (TargetBox.ItemsSource is IEnumerable<TargetOption> targets)
+        {
+            var idx = 0;
+            foreach (var opt in targets)
+            {
+                var captured = idx;
+                var item = new ToggleMenuFlyoutItem
+                {
+                    Text = opt.Label,
+                    IsChecked = TargetBox.SelectedIndex == idx,
+                };
+                item.Click += (_, _) =>
+                {
+                    TargetBox.SelectedIndex = captured;
+                    RefreshHeroBanner();
+                };
+                HeroMonitorSubMenu.Items.Add(item);
+                idx++;
+            }
+        }
+
+        if (sender is FrameworkElement target)
+        {
+            HeroChangeMenu.ShowAt(target);
+        }
+    }
+
+    private async void OnHeroPauseClick(object sender, RoutedEventArgs e)
+    {
+        _manualPaused = !_manualPaused;
+        UpdateHeroPauseVisual();
+        await IpcClient.SendAsync(new IpcRequest(IpcCommands.SetPaused, Paused: _manualPaused));
+    }
+
+    private void UpdateHeroPauseVisual()
+    {
+        HeroPauseIcon.Glyph = _manualPaused ? "\uE768" : "\uE769";
+        HeroPauseText.Text = _manualPaused ? "Reanudar" : "Pausar";
     }
 
     private void UpdateNavVisuals()
@@ -842,30 +926,68 @@ public sealed partial class MainWindow : Window
         LibraryView.Visibility = _showingSettings ? Visibility.Collapsed : Visibility.Visible;
         SettingsView.Visibility = _showingSettings ? Visibility.Visible : Visibility.Collapsed;
 
-        var activeBg = (Brush)Application.Current.Resources["StudioElevatedBrush"];
         var activeFg = (Brush)Application.Current.Resources["StudioInkBrush"];
         var mutedFg = (Brush)Application.Current.Resources["StudioMutedBrush"];
+        var activeBg = (Brush)Application.Current.Resources["StudioElevatedBrush"];
         var transparent = new SolidColorBrush(Colors.Transparent);
 
-        Button[] filterButtons = [NavAllButton, NavFavoritesButton, NavImagesButton, NavVideosButton, NavWebButton];
-        foreach (var btn in filterButtons)
+        (string Tag, TextBlock Label, Border Line)[] tabs =
+        [
+            ("all", NavAllText, TabLineAll),
+            ("favorites", NavFavoritesText, TabLineFavorites),
+            ("images", NavImagesText, TabLineImages),
+            ("videos", NavVideosText, TabLineVideos),
+            ("web", NavWebText, TabLineWeb),
+        ];
+
+        foreach (var (tag, label, line) in tabs)
         {
-            var isSelected = !_showingSettings && string.Equals(btn.Tag as string, _activeFilter, StringComparison.Ordinal);
-            btn.Background = isSelected ? activeBg : transparent;
-            btn.Foreground = isSelected ? activeFg : mutedFg;
+            var selected = !_showingSettings && string.Equals(tag, _activeFilter, StringComparison.Ordinal);
+            label.Foreground = selected ? activeFg : mutedFg;
+            line.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
         }
 
         NavSettingsButton.Background = _showingSettings ? activeBg : transparent;
         NavSettingsButton.Foreground = _showingSettings ? activeFg : mutedFg;
+    }
 
-        ViewTitleText.Text = _activeFilter switch
+    private void RefreshHeroBanner()
+    {
+        WallpaperItem? active = null;
+        if (SelectedSingleMonitor is { } single && _state.TryGetAssignment(single.Id, single.DeviceName, out var assignedPath))
         {
-            "favorites" => "Favoritos",
-            "images" => "Imágenes",
-            "videos" => "Vídeos",
-            "web" => "Web",
-            _ => "Biblioteca",
+            active = _all.FirstOrDefault(i => SamePath(i.Path, assignedPath));
+        }
+
+        active ??= _all.FirstOrDefault(i => i.IsActive);
+        if (active is null)
+        {
+            HeroBanner.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        HeroBanner.Visibility = Visibility.Visible;
+        HeroTitleText.Text = active.Name;
+        HeroImage.Source = active.Thumbnail;
+
+        var assignedCount = _monitors.Count(m =>
+            _state.TryGetAssignment(m.Id, m.DeviceName, out var p) && SamePath(p, active.Path));
+        var scopeLabel = (_monitors.Count, assignedCount) switch
+        {
+            (> 1, var n) when n >= _monitors.Count => "en todas las pantallas",
+            (1, _) => "en pantalla principal",
+            (_, 1) => "en 1 pantalla",
+            (_, var n) when n > 1 => $"en {n} pantallas",
+            _ => "en todas las pantallas",
         };
+        var kindLabel = active.Kind switch
+        {
+            WallpaperKind.Video => "Vídeo",
+            WallpaperKind.Web => "Fondo web",
+            _ => "Imagen",
+        };
+        HeroSubtitleText.Text = $"{kindLabel} {scopeLabel}";
+        UpdateHeroPauseVisual();
     }
 
     private void OnSearchChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => RefreshView();
@@ -1010,30 +1132,50 @@ public sealed partial class MainWindow : Window
         }
 
         var visible = _all.Where(Matches).ToList();
-        for (var i = _items.Count - 1; i >= 0; i--)
-        {
-            if (!visible.Contains(_items[i]))
-            {
-                _items.RemoveAt(i);
-            }
-        }
+        var videos = visible.Where(i => i.Kind == WallpaperKind.Video).ToList();
+        var images = visible.Where(i => i.Kind == WallpaperKind.Image).ToList();
+        var webs = visible.Where(i => i.Kind == WallpaperKind.Web).ToList();
 
-        for (var i = 0; i < visible.Count; i++)
-        {
-            if (i >= _items.Count || !ReferenceEquals(_items[i], visible[i]))
-            {
-                _items.Insert(i, visible[i]);
-            }
-        }
+        SyncObservable(_videoItems, videos);
+        SyncObservable(_imageItems, images);
+        SyncObservable(_webItems, webs);
 
         var (libraryEmpty, nothingFound) = (_all.Count == 0, _all.Count > 0 && visible.Count == 0);
         EmptyState.Visibility = libraryEmpty ? Visibility.Visible : Visibility.Collapsed;
         NoResults.Visibility = nothingFound ? Visibility.Visible : Visibility.Collapsed;
-        Gallery.Visibility = libraryEmpty || nothingFound ? Visibility.Collapsed : Visibility.Visible;
-        CountBadgeText.Text = visible.Count == _all.Count
-            ? _all.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
-            : $"{visible.Count} / {_all.Count}";
+
+        VideosSection.Visibility = !libraryEmpty && videos.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        VideosCountText.Text = videos.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        var showImagesSection = !libraryEmpty && (images.Count > 0 || (_activeFilter == "all" && !nothingFound) || _activeFilter == "images");
+        ImagesSection.Visibility = showImagesSection ? Visibility.Visible : Visibility.Collapsed;
+        ImagesCountText.Text = images.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        AddImageGhostButton.Visibility = string.IsNullOrWhiteSpace(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+
+        WebSection.Visibility = !libraryEmpty && webs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        WebCountText.Text = webs.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        RefreshHeroBanner();
         _ = RefreshStatusAsync();
+    }
+
+    private static void SyncObservable(ObservableCollection<WallpaperItem> target, List<WallpaperItem> desired)
+    {
+        for (var i = target.Count - 1; i >= 0; i--)
+        {
+            if (!desired.Contains(target[i]))
+            {
+                target.RemoveAt(i);
+            }
+        }
+
+        for (var i = 0; i < desired.Count; i++)
+        {
+            if (i >= target.Count || !ReferenceEquals(target[i], desired[i]))
+            {
+                target.Insert(i, desired[i]);
+            }
+        }
     }
 
     private async Task RefreshStatusAsync()
@@ -1051,10 +1193,10 @@ public sealed partial class MainWindow : Window
             var running = EngineHost.IsRunning();
             IpcResponse? ipc = running ? await IpcClient.SendAsync(new IpcRequest(IpcCommands.Status)) : null;
 
-            var ramMb = ipc is { WorkingSetBytes: > 0 } ? $" · {ipc.WorkingSetBytes / (1024 * 1024)} MB" : string.Empty;
-            var deepNote = ipc is { DeepSuspendedMonitors: > 0 } ? " · pausa" : string.Empty;
+            var ramMb = ipc is { WorkingSetBytes: > 0 } ? $", {ipc.WorkingSetBytes / (1024 * 1024)} MB" : string.Empty;
+            var deepNote = ipc is { DeepSuspendedMonitors: > 0 } ? " · en pausa" : string.Empty;
 
-            StatusDot.Fill = new SolidColorBrush(running ? ColorHelper.FromArgb(255, 74, 222, 128) : ColorHelper.FromArgb(255, 95, 102, 112));
+            StatusDot.Fill = new SolidColorBrush(running ? ColorHelper.FromArgb(255, 74, 222, 128) : ColorHelper.FromArgb(255, 91, 97, 109));
             StatusText.Text = running ? $"Activo{ramMb}{deepNote}" : "Inactivo";
 
             var sourceProblems = ipc?.Problems ?? _statusStore.Load().Problems;
