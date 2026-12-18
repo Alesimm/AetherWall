@@ -6,7 +6,7 @@
 
 Imágenes · GIF animados · Vídeos · Fondos web y shaders · Varios monitores
 
-`Estado: v0.4.0-alpha (M0–M6 completos). Imágenes, GIF/WebP animados, vídeos (incluyendo HEVC/H.265 con vistas previas), fondos web aislados (.awp/.html), buscador integrado (NASA/Openverse/Wikimedia) e instalador Velopack con actualizaciones automáticas.`
+`Estado: v0.6.0-alpha (M0–M6 completos). Imágenes, GIF/WebP animados, vídeos (incluyendo HEVC/H.265 con vistas previas), fondos web aislados (.awp/.html), Descubrir con Workshop animado (14 MP4 MIT) + Wallhaven SFW, vista previa al pasar el ratón e instalador Velopack con actualizaciones automáticas.`
 
 </div>
 
@@ -42,7 +42,7 @@ Descarga **`AetherWall-win-Setup.exe`** (instalador por usuario sin permisos de 
 | ⚡ | Perfiles Eco / Equilibrado / Alto rendimiento (EcoQoS + suspensión profunda) | ✅ Prototipo |
 | 🌐 | Fondos web (HTML/CSS/JS/WebGL y paquetes `.awp`) en un entorno aislado | ✅ Prototipo |
 | 📦 | Instalador sin permisos de administrador y actualizaciones automáticas | ✅ MVP (`0.1.0-alpha`) |
-| 🔎 | Descubrir y Workshop integrado (Wallhaven SFW + catálogo animado + NASA Vídeos) | ✅ M6 (`0.5.0-alpha`) |
+| 🔎 | Descubrir y Workshop integrado (Wallhaven SFW + 14 vídeos animados MIT + preview 2 s) | ✅ M6 (`0.6.0-alpha`) |
 | ✨ | Shaders nativos y fondos interactivos con el ratón | Después |
 | 🧩 | Plugins | Futuro |
 

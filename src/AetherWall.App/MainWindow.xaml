@@ -62,13 +62,28 @@
                         Width="278"
                         Height="158"
                         Background="{StaticResource StudioCardBrush}"
-                        CornerRadius="12">
+                        CornerRadius="12"
+                        PointerEntered="OnLocalCardPointerEntered"
+                        PointerExited="OnCardPointerExited">
                         <FontIcon FontSize="26" Foreground="#3A3D46" Glyph="&#xEB9F;" />
                         <Image
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Source="{x:Bind Thumbnail, Mode=OneWay}"
                             Stretch="UniformToFill" />
+
+                        <!--  2-second hover video preview host (clipped by parent CornerRadius)  -->
+                        <ContentPresenter IsHitTestVisible="False" Tag="PreviewHost" />
+
+                        <!--  Subtle rounded hover highlight glow  -->
+                        <Border
+                            Background="#14F07D63"
+                            BorderBrush="#99F07D63"
+                            BorderThickness="1.5"
+                            CornerRadius="12"
+                            IsHitTestVisible="False"
+                            Opacity="0"
+                            Tag="HoverGlow" />
 
                         <!--  Active coral border  -->
                         <Border
@@ -167,13 +182,28 @@
                         Width="278"
                         Height="158"
                         Background="{StaticResource StudioCardBrush}"
-                        CornerRadius="12">
+                        CornerRadius="12"
+                        PointerEntered="OnRemoteCardPointerEntered"
+                        PointerExited="OnCardPointerExited">
                         <FontIcon FontSize="26" Foreground="#3A3D46" Glyph="&#xEB9F;" />
                         <Image
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
                             Source="{x:Bind Thumbnail, Mode=OneWay}"
                             Stretch="UniformToFill" />
+
+                        <!--  2-second hover video preview host  -->
+                        <ContentPresenter IsHitTestVisible="False" Tag="PreviewHost" />
+
+                        <!--  Subtle rounded hover highlight glow  -->
+                        <Border
+                            Background="#14F07D63"
+                            BorderBrush="#99F07D63"
+                            BorderThickness="1.5"
+                            CornerRadius="12"
+                            IsHitTestVisible="False"
+                            Opacity="0"
+                            Tag="HoverGlow" />
 
                         <!--  Subtle bottom-left media kind pill; artwork stays unobstructed  -->
                         <Border
@@ -663,10 +693,11 @@
                                 <Button x:Name="CatAnimated" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Animados" CornerRadius="15" FontSize="12" Tag="animated" />
                                 <Button x:Name="CatAnime" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Anime" CornerRadius="15" FontSize="12" Tag="anime" />
                                 <Button x:Name="CatCars" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Autos" CornerRadius="15" FontSize="12" Tag="cars" />
+                                <Button x:Name="CatRetro" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Retro" CornerRadius="15" FontSize="12" Tag="retro" />
                                 <Button x:Name="CatCyberpunk" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Cyberpunk" CornerRadius="15" FontSize="12" Tag="cyberpunk" />
-                                <Button x:Name="CatSpace" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Espacio" CornerRadius="15" FontSize="12" Tag="space" />
+                                <Button x:Name="CatNature" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Paisajes" CornerRadius="15" FontSize="12" Tag="paisajes" />
                                 <Button x:Name="CatMinimal" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Minimal" CornerRadius="15" FontSize="12" Tag="minimal" />
-                                <Button x:Name="CatNature" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Naturaleza" CornerRadius="15" FontSize="12" Tag="nature" />
+                                <Button x:Name="CatSpace" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Espacio" CornerRadius="15" FontSize="12" Tag="space" />
                             </StackPanel>
                         </ScrollViewer>
 

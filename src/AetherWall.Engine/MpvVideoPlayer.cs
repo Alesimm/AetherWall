@@ -154,13 +154,15 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
     }
 
     /// <summary>
-    /// Decodes a single representative BGRA frame of <paramref name="path"/> in pure software via libmpv.
-    /// Used as a thumbnail fallback when Windows Explorer lacks the codec (e.g. HEVC/H.265, AV1, MKV).
+    /// Decodes a single representative BGRA frame of <paramref name="path"/> (local file or HTTPS URL) in pure software via libmpv.
+    /// Used as a thumbnail fallback when Windows Explorer lacks the codec or for remote Workshop videos without a separate thumbnail.
     /// </summary>
     internal static bool CaptureFrameBgra(string path, int width, int height, out byte[] bgra, int timeoutMs = 4500)
     {
         bgra = [];
-        if (!IsAvailable || width <= 0 || height <= 0 || !File.Exists(path))
+        var isRemote = path.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
+        if (!IsAvailable || width <= 0 || height <= 0 || (!isRemote && !File.Exists(path)))
         {
             return false;
         }

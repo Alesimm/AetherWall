@@ -94,7 +94,7 @@ public sealed class WorkshopCatalog
 public static class ContentHttp
 {
     public const string UserAgentProduct = "AetherWall";
-    public const string UserAgentVersion = "0.5";
+    public const string UserAgentVersion = "0.6";
 
     public static HttpClient CreateClient(TimeSpan? timeout = null)
     {
@@ -305,10 +305,11 @@ public sealed class WallhavenProvider(HttpClient http, string? apiKey = null) : 
         {
             "anime" => ("010", string.Empty, "toplist"),
             "autos" or "cars" or "car" => ("100", "car", "toplist"),
+            "retro" or "synthwave" or "vaporwave" => ("110", "retro synthwave", "toplist"),
             "cyberpunk" => ("110", "cyberpunk", "toplist"),
-            "espacio" or "space" => ("100", "space nebula", "toplist"),
+            "espacio" or "space" => ("100", "space galaxy", "toplist"),
             "minimal" or "minimalista" => ("100", "minimalism dark", "toplist"),
-            "naturaleza" or "nature" => ("100", "nature landscape", "toplist"),
+            "paisajes" or "naturaleza" or "nature" or "landscape" => ("100", "landscape nature", "toplist"),
             _ => ("110", rawTerm, "relevance"),
         };
     }

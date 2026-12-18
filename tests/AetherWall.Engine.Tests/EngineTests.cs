@@ -698,4 +698,19 @@ public sealed class VideoThumbnailerTests : TempFolderTests
         var third = VideoThumbnailer.GetCachePath(sample, Dir);
         Assert.NotEqual(first, third);
     }
+
+    [Fact]
+    public void Cache_key_supports_remote_https_urls_deterministically()
+    {
+        const string urlA = "https://raw.githubusercontent.com/example/repo/main/Cars/demo.mp4";
+        const string urlB = "https://raw.githubusercontent.com/example/repo/main/Anime/other.mp4";
+
+        var first = VideoThumbnailer.GetCachePath(urlA, Dir);
+        var second = VideoThumbnailer.GetCachePath($"  {urlA}  ", Dir);
+        var other = VideoThumbnailer.GetCachePath(urlB, Dir);
+
+        Assert.NotNull(first);
+        Assert.Equal(first, second);
+        Assert.NotEqual(first, other);
+    }
 }

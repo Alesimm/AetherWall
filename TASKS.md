@@ -76,6 +76,13 @@ Todo lo marcado se probó en el monitor secundario (1080p60) con material sinté
 - [x] Refresco automático de la lista de monitores en la app cuando cambian las pantallas con la ventana abierta
 - [x] 77 pruebas automáticas en verde (`Core.Tests` + `Engine.Tests`), compilación Release con `-warnaserror` sin avisos
 
+## v0.6.0-alpha (Workshop animado sin NASA, previews al pasar el ratón y brillo redondeado)
+- [x] Retirado NASA de **Descubrir** y de `catalog/workshop.json`; añadidos 14 fondos animados MP4 (`1920×1080`, licencia MIT, `javiermmdev/livewallpapers-pro`) en autos, anime, retro/Minecraft, cyberpunk, paisajes, fantasía, sci-fi y espacio
+- [x] Filtro **Animados** operativo con 14 loops; nuevas categorías `Retro` y `Paisajes` en `MainWindow.xaml` y `WallhavenProvider.MapQuery`
+- [x] Miniaturas automáticas remotas en `MpvVideoPlayer.CaptureFrameBgra` y `VideoThumbnailer` (URLs HTTPS, caché `REMOTE|`, *timeout* 8 s)
+- [x] Vista previa de vídeo en bucle tras 2 s de *hover* (`MediaPlayer` compartido silenciado) en **Biblioteca** y **Descubrir**, y resaltado coral redondeado (`CornerRadius="12"`) alrededor de la miniatura
+- [x] Pruebas unitarias actualizadas para caché remota en `VideoThumbnailer` y mapeo `retro`/`paisajes` en `WallhavenProvider`
+
 ## v0.5.0-alpha (Workshop ligero + Wallhaven SFW + carga automática en Descubrir)
 - [x] Catálogo curado `catalog/workshop.json` (`WorkshopCatalogProvider`) con respaldo local offline y `catalog/README.md`
 - [x] Conector oficial `WallhavenProvider` (API v1, SFW `purity=100`, panorámicos `>=1080p`, categorías Anime/Autos/Cyberpunk/Espacio/Minimal/Naturaleza)
