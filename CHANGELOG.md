@@ -4,6 +4,13 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.6.1-alpha] - 2026-12-18
+Panel flotante ampliado de vista previa (vídeo e imagen) tras 2 segundos de *hover*.
+
+### Fixed
+- **Vista previa ampliada más fiable (`HoverPreviewOverlay`)**: en lugar de incrustar el `MediaPlayerElement` dentro de cada tarjeta de la galería (donde WinUI 3 podía no mostrarlo o dejarlo en blanco mientras cargaba), ahora se abre un panel flotante ampliado (`600×338` en `16:9`) con animación suave tras 2 s sobre cualquier tarjeta de **vídeo o imagen** (local en **Biblioteca** o remota en **Descubrir**). Muestra la imagen ampliada/alta resolución, reproduce el vídeo en bucle silenciado con indicador de carga y vuelve a la miniatura si falla el códec.
+- **Flecha vertical residual junto a las categorías**: añadida `VerticalScrollBarVisibility="Disabled"` al `ScrollViewer` de las píldoras en **Descubrir**.
+
 ## [0.6.0-alpha] - 2026-12-18
 Catálogo animado ampliado (sin NASA), vista previa de vídeo al pasar el ratón y resaltado redondeado de tarjetas.
 
