@@ -23,19 +23,19 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
 
     private const int MpvFormatFlag = 3;
     private const int MpvFormatDouble = 5;
-    private const int MpvEventNone = 0;
-    private const int MpvEventEndFile = 7;
-    private const int MpvEventFileLoaded = 8;
-    private const int MpvEventVideoReconfig = 17;
-    private const int MpvEndFileReasonError = 4;
+    internal const int MpvEventNone = 0;
+    internal const int MpvEventEndFile = 7;
+    internal const int MpvEventFileLoaded = 8;
+    internal const int MpvEventVideoReconfig = 17;
+    internal const int MpvEndFileReasonError = 4;
 
-    private const int RenderParamInvalid = 0;
+    internal const int RenderParamInvalid = 0;
     private const int RenderParamApiType = 1;
-    private const int RenderParamSwSize = 17;
-    private const int RenderParamSwFormat = 18;
-    private const int RenderParamSwStride = 19;
-    private const int RenderParamSwPointer = 20;
-    private const ulong RenderUpdateFrame = 1;
+    internal const int RenderParamSwSize = 17;
+    internal const int RenderParamSwFormat = 18;
+    internal const int RenderParamSwStride = 19;
+    internal const int RenderParamSwPointer = 20;
+    internal const ulong RenderUpdateFrame = 1;
 
     private static readonly Lazy<bool> LibraryPresent = new(ProbeLibrary);
 
@@ -637,7 +637,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         }
     }
 
-    private static nint CreateSwRenderContext(nint mpv)
+    internal static nint CreateSwRenderContext(nint mpv)
     {
         var swApi = "sw\0"u8;
         fixed (byte* apiPtr = swApi)
@@ -650,7 +650,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         }
     }
 
-    private static int LoadFile(nint mpv, string path)
+    internal static int LoadFile(nint mpv, string path)
     {
         var cmdBytes = "loadfile\0"u8;
         var pathBytes = Encoding.UTF8.GetBytes(path + '\0');
@@ -665,7 +665,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         }
     }
 
-    private static void SetOption(nint mpv, string name, string value)
+    internal static void SetOption(nint mpv, string name, string value)
     {
         var nameBytes = Encoding.UTF8.GetBytes(name + '\0');
         var valBytes = Encoding.UTF8.GetBytes(value + '\0');
@@ -756,14 +756,14 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct MpvRenderParam
+    internal struct MpvRenderParam
     {
         public int Type;
         public nint Data;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct MpvEvent
+    internal struct MpvEvent
     {
         public int EventId;
         public int Error;
@@ -772,7 +772,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct MpvEventEndFileData
+    internal struct MpvEventEndFileData
     {
         public int Reason;
         public int Error;
@@ -781,7 +781,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         public int PlaylistInsertNumEntries;
     }
 
-    private static class MpvNative
+    internal static class MpvNative
     {
         private const string Dll = "libmpv-2";
 

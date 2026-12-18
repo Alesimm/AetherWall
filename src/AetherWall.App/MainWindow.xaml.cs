@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using AetherWall.Core;
 using AetherWall.Engine;
 using Microsoft.UI;
@@ -13,8 +14,6 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Media.Core;
-using Windows.Media.Playback;
 using Windows.Storage;
 using Windows.Storage.FileProperties;
 using Windows.Storage.Pickers;
@@ -72,7 +71,10 @@ public sealed partial class MainWindow : Window, IDisposable
     private readonly JsonStore<AppState> _stateStore = Stores.State();
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
-    private readonly DispatcherTimer _hoverPreviewTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private const int HoverPreviewWidth = 480;
+    private const int HoverPreviewHeight = 270;
+
+    private readonly DispatcherTimer _hoverPreviewTimer = new() { Interval = TimeSpan.FromMilliseconds(550) };
     private readonly UpdateService _updates = new();
     private CancellationTokenSource? _discoverCts;
     private sealed record HoverPreviewRequest(
@@ -81,11 +83,14 @@ public sealed partial class MainWindow : Window, IDisposable
         WallpaperKind Kind,
         ImageSource? Poster,
         string? HighResImageUri,
-        string? VideoUri);
+        string? AnimatedSource,
+        bool IsAnimatedImage);
 
     private HoverPreviewRequest? _pendingPreview;
     private HoverPreviewRequest? _activePreview;
-    private MediaPlayer? _hoverPlayer;
+    private MpvPreviewSession? _hoverPreviewSession;
+    private WriteableBitmap? _hoverPreviewBitmap;
+    private byte[]? _hoverPreviewBytes;
     private Storyboard? _hoverPreviewStoryboard;
     private string _activeDiscoverCategory = "popular";
     private bool _discoverLoadedOnce;
@@ -177,8 +182,6 @@ public sealed partial class MainWindow : Window, IDisposable
         _statusTimer.Stop();
         _updateTimer.Stop();
         StopHoverPreview();
-        _hoverPlayer?.Dispose();
-        _hoverPlayer = null;
     }
 
     private MonitorInfo? SelectedSingleMonitor =>
@@ -1094,7 +1097,7 @@ public sealed partial class MainWindow : Window, IDisposable
         };
     }
 
-    // ---- card hover glow & 2-second enlarged preview panel ---------------------------------
+    // ---- brillo al pasar el ratón y vista previa ampliada ----------------------------------
 
     private void OnLocalCardPointerEntered(object sender, PointerRoutedEventArgs e)
     {
@@ -1109,10 +1112,12 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
-        var videoUri = card.Kind == WallpaperKind.Video && File.Exists(card.Path)
-            ? new Uri(card.Path).AbsoluteUri
+        var exists = File.Exists(card.Path);
+        var isAnimImg = exists && card.Kind == WallpaperKind.Image && MediaFormats.MayBeAnimated(card.Path);
+        var animatedSource = exists && (card.Kind == WallpaperKind.Video || isAnimImg)
+            ? card.Path
             : null;
-        var highResImg = card.Kind == WallpaperKind.Image && File.Exists(card.Path)
+        var highResImg = exists && card.Kind == WallpaperKind.Image
             ? new Uri(card.Path).AbsoluteUri
             : null;
 
@@ -1122,7 +1127,8 @@ public sealed partial class MainWindow : Window, IDisposable
             card.Kind,
             card.Thumbnail,
             highResImg,
-            videoUri));
+            animatedSource,
+            isAnimImg));
     }
 
     private void OnRemoteCardPointerEntered(object sender, PointerRoutedEventArgs e)
@@ -1139,8 +1145,12 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         var remote = card.Remote;
-        var isVideo = remote.Kind == WallpaperKind.Video && !string.IsNullOrEmpty(remote.DownloadUrl);
-        var highResImg = remote.Kind == WallpaperKind.Image && !string.IsNullOrEmpty(remote.DownloadUrl)
+        var hasUrl = !string.IsNullOrEmpty(remote.DownloadUrl);
+        var isAnimImg = hasUrl && remote.Kind == WallpaperKind.Image && (remote.IsAnimated || IsAnimatedUrl(remote.DownloadUrl));
+        var animatedSource = hasUrl && (remote.Kind == WallpaperKind.Video || isAnimImg)
+            ? remote.DownloadUrl
+            : null;
+        var highResImg = hasUrl && remote.Kind == WallpaperKind.Image
             ? remote.DownloadUrl
             : null;
 
@@ -1150,7 +1160,18 @@ public sealed partial class MainWindow : Window, IDisposable
             remote.Kind,
             card.Thumbnail,
             highResImg,
-            isVideo ? remote.DownloadUrl : null));
+            animatedSource,
+            isAnimImg));
+    }
+
+    private static bool IsAnimatedUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+        {
+            return false;
+        }
+
+        return MediaFormats.MayBeAnimated(uri.AbsolutePath);
     }
 
     private void OnCardPointerExited(object sender, PointerRoutedEventArgs e)
@@ -1180,7 +1201,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _activePreview = req;
         HoverPreviewTitle.Text = req.Title;
-        HoverPreviewSubtitle.Text = req.VideoUri is not null
+        HoverPreviewSubtitle.Text = req.AnimatedSource is not null
             ? $"{req.Subtitle} · Vista previa en bucle"
             : req.Subtitle;
 
@@ -1188,17 +1209,17 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             WallpaperKind.Video => "Vídeo",
             WallpaperKind.Web => "Web",
-            _ => "Imagen",
+            _ => req.IsAnimatedImage ? "Animado" : "Imagen",
         };
         HoverPreviewBadgeGlyph.Glyph = req.Kind switch
         {
             WallpaperKind.Video => "\uE714",
             WallpaperKind.Web => "\uE774",
-            _ => "\uEB9F",
+            _ => req.IsAnimatedImage ? "\uE768" : "\uEB9F",
         };
 
         HoverPreviewImage.Source = req.Poster;
-        HoverPreviewVideo.Opacity = 0;
+        HoverPreviewFrame.Opacity = 0;
 
         if (!string.IsNullOrEmpty(req.HighResImageUri))
         {
@@ -1211,23 +1232,35 @@ public sealed partial class MainWindow : Window, IDisposable
             }
         }
 
-        if (req.VideoUri is not null)
+        if (req.AnimatedSource is not null)
         {
-            HoverPreviewStatusPill.Visibility = Visibility.Visible;
-            HoverPreviewSpinner.IsActive = true;
-            HoverPreviewStatusText.Text = "Cargando vista previa…";
+            if (MpvPreviewSession.IsAvailable)
+            {
+                HoverPreviewStatusPill.Visibility = Visibility.Visible;
+                HoverPreviewSpinner.IsActive = true;
+                HoverPreviewStatusText.Text = "Cargando vista previa…";
 
-            try
-            {
-                EnsureHoverPlayer();
-                _hoverPlayer!.Source = MediaSource.CreateFromUri(new Uri(req.VideoUri));
-                _hoverPlayer.Play();
+                EnsureHoverPreviewBitmap();
+                MpvPreviewSession? session = null;
+                session = new MpvPreviewSession(
+                    req.AnimatedSource,
+                    HoverPreviewWidth,
+                    HoverPreviewHeight,
+                    onFrameReady: () => DispatcherQueue.TryEnqueue(() => OnHoverPreviewFrameReady(session!)),
+                    onFailed: reason => DispatcherQueue.TryEnqueue(() => OnHoverPreviewFailed(session!, req, reason)));
+                _hoverPreviewSession = session;
             }
-            catch (Exception ex) when (ex is UriFormatException or COMException or InvalidOperationException)
+            else if (req.IsAnimatedImage)
             {
-                Log.Warn($"Hover preview skipped: {ex.Message}");
+                // Si libmpv no está disponible, dejamos BitmapImage (anima GIF).
                 HoverPreviewSpinner.IsActive = false;
-                HoverPreviewStatusText.Text = "Sin reproducción directa (vista estática)";
+                HoverPreviewStatusPill.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                HoverPreviewSpinner.IsActive = false;
+                HoverPreviewStatusText.Text = "Vista estática (libmpv no disponible)";
+                HoverPreviewStatusPill.Visibility = Visibility.Visible;
             }
         }
         else
@@ -1239,44 +1272,68 @@ public sealed partial class MainWindow : Window, IDisposable
         AnimateHoverPreviewPanel(visible: true);
     }
 
-    private void EnsureHoverPlayer()
+    private void EnsureHoverPreviewBitmap()
     {
-        if (_hoverPlayer is not null)
+        if (_hoverPreviewBitmap is not null && _hoverPreviewBytes is not null)
         {
             return;
         }
 
-        _hoverPlayer = new MediaPlayer
-        {
-            IsMuted = true,
-            IsLoopingEnabled = true,
-            AutoPlay = true,
-        };
-        _hoverPlayer.MediaOpened += (_, _) => DispatcherQueue.TryEnqueue(() =>
-        {
-            if (_activePreview?.VideoUri is null)
-            {
-                return;
-            }
+        _hoverPreviewBitmap = new WriteableBitmap(HoverPreviewWidth, HoverPreviewHeight);
+        _hoverPreviewBytes = new byte[HoverPreviewWidth * HoverPreviewHeight * 4];
+        HoverPreviewFrame.Source = _hoverPreviewBitmap;
+    }
 
+    private void OnHoverPreviewFrameReady(MpvPreviewSession session)
+    {
+        if (!ReferenceEquals(_hoverPreviewSession, session)
+            || _hoverPreviewBitmap is null
+            || _hoverPreviewBytes is null)
+        {
+            return;
+        }
+
+        if (!session.CopyLatestFrame(_hoverPreviewBytes))
+        {
+            return;
+        }
+
+        using (var stream = _hoverPreviewBitmap.PixelBuffer.AsStream())
+        {
+            stream.Position = 0;
+            stream.Write(_hoverPreviewBytes, 0, _hoverPreviewBytes.Length);
+        }
+
+        _hoverPreviewBitmap.Invalidate();
+
+        if (HoverPreviewFrame.Opacity < 1)
+        {
             HoverPreviewSpinner.IsActive = false;
             HoverPreviewStatusPill.Visibility = Visibility.Collapsed;
-            HoverPreviewVideo.Opacity = 1;
-        });
-        _hoverPlayer.MediaFailed += (_, args) => DispatcherQueue.TryEnqueue(() =>
-        {
-            Log.Warn($"Hover preview failed: {args.Error} - {args.ErrorMessage}");
-            if (_activePreview?.VideoUri is null)
-            {
-                return;
-            }
+            HoverPreviewFrame.Opacity = 1;
+        }
+    }
 
+    private void OnHoverPreviewFailed(MpvPreviewSession session, HoverPreviewRequest req, string reason)
+    {
+        if (!ReferenceEquals(_hoverPreviewSession, session))
+        {
+            return;
+        }
+
+        Log.Warn($"Vista previa fallida: {reason}");
+        HoverPreviewFrame.Opacity = 0;
+
+        if (req.IsAnimatedImage && !string.IsNullOrEmpty(req.HighResImageUri))
+        {
             HoverPreviewSpinner.IsActive = false;
-            HoverPreviewStatusText.Text = "Vista estática (códec no soportado en preview)";
-            HoverPreviewStatusPill.Visibility = Visibility.Visible;
-            HoverPreviewVideo.Opacity = 0;
-        });
-        HoverPreviewVideo.SetMediaPlayer(_hoverPlayer);
+            HoverPreviewStatusPill.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        HoverPreviewSpinner.IsActive = false;
+        HoverPreviewStatusText.Text = "Vista estática (no se pudo reproducir)";
+        HoverPreviewStatusPill.Visibility = Visibility.Visible;
     }
 
     private void StopHoverPreview()
@@ -1287,19 +1344,11 @@ public sealed partial class MainWindow : Window, IDisposable
 
         HoverPreviewSpinner.IsActive = false;
         HoverPreviewStatusPill.Visibility = Visibility.Collapsed;
-        HoverPreviewVideo.Opacity = 0;
+        HoverPreviewFrame.Opacity = 0;
 
-        if (_hoverPlayer is not null)
-        {
-            try
-            {
-                _hoverPlayer.Pause();
-                _hoverPlayer.Source = null;
-            }
-            catch (Exception ex) when (ex is COMException or ObjectDisposedException)
-            {
-            }
-        }
+        var session = _hoverPreviewSession;
+        _hoverPreviewSession = null;
+        session?.Dispose();
 
         if (HoverPreviewOverlay.Visibility == Visibility.Visible)
         {

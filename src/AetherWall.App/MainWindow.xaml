@@ -1088,7 +1088,7 @@
             </Grid>
         </Border>
 
-        <!--  Floating 2-second hover preview panel (video playback & enlarged image)  -->
+        <!--  Panel flotante de vista previa al pasar el ratón (vídeo, GIF, WebP e imagen ampliada)  -->
         <Grid
             x:Name="HoverPreviewOverlay"
             Canvas.ZIndex="90"
@@ -1122,11 +1122,10 @@
                             VerticalAlignment="Center"
                             Stretch="UniformToFill" />
 
-                        <MediaPlayerElement
-                            x:Name="HoverPreviewVideo"
+                        <Image
+                            x:Name="HoverPreviewFrame"
                             HorizontalAlignment="Stretch"
                             VerticalAlignment="Stretch"
-                            AreTransportControlsEnabled="False"
                             IsHitTestVisible="False"
                             Opacity="0"
                             Stretch="UniformToFill" />
