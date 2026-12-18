@@ -72,9 +72,6 @@
                             Source="{x:Bind Thumbnail, Mode=OneWay}"
                             Stretch="UniformToFill" />
 
-                        <!--  2-second hover video preview host (clipped by parent CornerRadius)  -->
-                        <ContentPresenter IsHitTestVisible="False" Tag="PreviewHost" />
-
                         <!--  Subtle rounded hover highlight glow  -->
                         <Border
                             Background="#14F07D63"
@@ -191,9 +188,6 @@
                             VerticalAlignment="Center"
                             Source="{x:Bind Thumbnail, Mode=OneWay}"
                             Stretch="UniformToFill" />
-
-                        <!--  2-second hover video preview host  -->
-                        <ContentPresenter IsHitTestVisible="False" Tag="PreviewHost" />
 
                         <!--  Subtle rounded hover highlight glow  -->
                         <Border
@@ -687,7 +681,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <ScrollViewer HorizontalScrollBarVisibility="Hidden" HorizontalScrollMode="Auto" VerticalScrollMode="Disabled">
+                        <ScrollViewer HorizontalScrollBarVisibility="Hidden" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Button x:Name="CatPopular" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Populares" CornerRadius="15" FontSize="12" Tag="popular" />
                                 <Button x:Name="CatAnimated" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Animados" CornerRadius="15" FontSize="12" Tag="animated" />
@@ -1093,6 +1087,125 @@
                 </StackPanel>
             </Grid>
         </Border>
+
+        <!--  Floating 2-second hover preview panel (video playback & enlarged image)  -->
+        <Grid
+            x:Name="HoverPreviewOverlay"
+            Canvas.ZIndex="90"
+            IsHitTestVisible="False"
+            Opacity="0"
+            Visibility="Collapsed">
+            <Border Background="#6607080A" IsHitTestVisible="False" />
+
+            <Border
+                x:Name="HoverPreviewCard"
+                Width="600"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Background="#14161A"
+                BorderBrush="#66F07D63"
+                BorderThickness="1.5"
+                CornerRadius="16"
+                IsHitTestVisible="False"
+                RenderTransformOrigin="0.5,0.5">
+                <Border.RenderTransform>
+                    <CompositeTransform x:Name="HoverPreviewTransform" ScaleX="0.94" ScaleY="0.94" TranslateY="10" />
+                </Border.RenderTransform>
+                <StackPanel>
+                    <Grid
+                        Height="338"
+                        Background="#0E0F12"
+                        CornerRadius="15,15,0,0">
+                        <Image
+                            x:Name="HoverPreviewImage"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Stretch="UniformToFill" />
+
+                        <MediaPlayerElement
+                            x:Name="HoverPreviewVideo"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            AreTransportControlsEnabled="False"
+                            IsHitTestVisible="False"
+                            Opacity="0"
+                            Stretch="UniformToFill" />
+
+                        <Border
+                            Margin="12"
+                            Padding="9,4,10,4"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top"
+                            Background="#CC0D0E12"
+                            CornerRadius="8">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon
+                                    x:Name="HoverPreviewBadgeGlyph"
+                                    FontSize="11"
+                                    Foreground="{StaticResource StudioAccentBrush}"
+                                    Glyph="&#xE714;" />
+                                <TextBlock
+                                    x:Name="HoverPreviewBadgeText"
+                                    FontSize="11.5"
+                                    FontWeight="SemiBold"
+                                    Foreground="{StaticResource StudioInkBrush}"
+                                    Text="Vídeo" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border
+                            x:Name="HoverPreviewStatusPill"
+                            Margin="12"
+                            Padding="10,5"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Background="#CC0D0E12"
+                            CornerRadius="8"
+                            Visibility="Collapsed">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <ProgressRing
+                                    x:Name="HoverPreviewSpinner"
+                                    Width="12"
+                                    Height="12"
+                                    Foreground="{StaticResource StudioAccentBrush}"
+                                    IsActive="False" />
+                                <TextBlock
+                                    x:Name="HoverPreviewStatusText"
+                                    FontSize="11"
+                                    Foreground="{StaticResource StudioBodyBrush}"
+                                    Text="Cargando vista previa…" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <Grid Padding="16,12" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock
+                                x:Name="HoverPreviewTitle"
+                                FontSize="14.5"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource StudioInkBrush}"
+                                TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                x:Name="HoverPreviewSubtitle"
+                                FontSize="12"
+                                Foreground="{StaticResource StudioMutedBrush}"
+                                TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <TextBlock
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            FontSize="11"
+                            Foreground="#7A7F8A"
+                            Text="Mueve el ratón para cerrar" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
 
         <!--  Centered Animated Modal Dialog Overlay (Updates, Notices, Errors)  -->
         <Grid
