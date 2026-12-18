@@ -287,4 +287,5 @@ public sealed record IpcResponse(
 [JsonSerializable(typeof(IpcRequest))]
 [JsonSerializable(typeof(IpcResponse))]
 [JsonSerializable(typeof(WebManifest))]
+[JsonSerializable(typeof(WallpaperAttribution))]
 public sealed partial class CoreJsonContext : JsonSerializerContext;

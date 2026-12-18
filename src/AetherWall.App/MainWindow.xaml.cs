@@ -45,14 +45,34 @@ public sealed partial class MainWindow : Window
         new("Alto rendimiento (sin suspensión profunda)", PerformanceProfile.HighPerformance),
     ];
 
+    private static readonly Choice<string?>[] DiscoverProviderChoices =
+    [
+        new("Todas las fuentes", null),
+        new("NASA", "nasa"),
+        new("Openverse", "openverse"),
+        new("Wikimedia Commons", "wikimedia"),
+    ];
+
+    private static readonly Choice<ContentMediaFilter>[] DiscoverFilterChoices =
+    [
+        new("Todo", ContentMediaFilter.All),
+        new("Imágenes", ContentMediaFilter.Images),
+        new("Animados / Vídeo", ContentMediaFilter.Animated),
+    ];
+
     private readonly List<WallpaperItem> _all = [];
     private readonly ObservableCollection<WallpaperItem> _items = [];
+    private readonly ObservableCollection<RemoteWallpaperItem> _discoverItems = [];
+    private readonly HttpClient _contentHttp = ContentHttp.CreateClient();
+    private readonly ContentAggregator _aggregator;
+    private readonly WallpaperDownloader _downloader;
     private readonly JsonStore<EngineStatus> _statusStore = Stores.Status();
     private readonly Library _library = Library.OpenDefault();
     private readonly JsonStore<AppState> _stateStore = Stores.State();
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
     private readonly UpdateService _updates = new();
+    private CancellationTokenSource? _discoverCts;
     private UpdateCheckResult? _pendingUpdate;
     private string? _lastPromptedUpdateVersion;
     private string? _lastEngineErrorMessage;
@@ -61,6 +81,7 @@ public sealed partial class MainWindow : Window
     private Storyboard? _modalStoryboard;
     private string _activeFilter = "all";
     private bool _showingSettings;
+    private bool _showingDiscover;
     private bool _manualPaused;
     private bool _checkingOrUpdating;
     private IReadOnlyList<MonitorInfo> _monitors = [];
@@ -77,9 +98,22 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         ConfigureWindow();
 
+        _aggregator = new ContentAggregator(
+        [
+            new NasaMediaProvider(_contentHttp),
+            new OpenverseProvider(_contentHttp),
+            new WikimediaCommonsProvider(_contentHttp),
+        ]);
+        _downloader = new WallpaperDownloader(_contentHttp);
+
         _state = _stateStore.Load();
         LoadBrandLogo();
         Gallery.ItemsSource = _items;
+        DiscoverGrid.ItemsSource = _discoverItems;
+        DiscoverProviderBox.ItemsSource = DiscoverProviderChoices;
+        DiscoverProviderBox.SelectedIndex = 0;
+        DiscoverFilterBox.ItemsSource = DiscoverFilterChoices;
+        DiscoverFilterBox.SelectedIndex = 0;
         VersionText.Text = UpdateService.CurrentVersion;
         SettingsModeText.Text = _updates.IsInstalled ? "Instalado" : "Modo portable";
         UpdateStatusText.Text = $"{UpdateService.CurrentVersion} · Comprobando actualizaciones...";
@@ -875,6 +909,7 @@ public sealed partial class MainWindow : Window
             RailLabelImages,
             RailLabelVideos,
             RailLabelWeb,
+            RailLabelDiscover,
             RailLabelSettings,
             RailStatusLabel,
         ];
@@ -949,14 +984,27 @@ public sealed partial class MainWindow : Window
         {
             _activeFilter = tag;
             _showingSettings = false;
+            _showingDiscover = false;
             UpdateNavVisuals();
             RefreshView();
         }
     }
 
+    private void OnNavDiscoverClick(object sender, RoutedEventArgs e)
+    {
+        _showingDiscover = true;
+        _showingSettings = false;
+        UpdateNavVisuals();
+    }
+
     private void OnNavSettingsClick(object sender, RoutedEventArgs e)
     {
         _showingSettings = !_showingSettings;
+        if (_showingSettings)
+        {
+            _showingDiscover = false;
+        }
+
         UpdateNavVisuals();
     }
 
@@ -981,7 +1029,8 @@ public sealed partial class MainWindow : Window
 
     private void UpdateNavVisuals()
     {
-        LibraryView.Visibility = _showingSettings ? Visibility.Collapsed : Visibility.Visible;
+        LibraryView.Visibility = !_showingSettings && !_showingDiscover ? Visibility.Visible : Visibility.Collapsed;
+        DiscoverView.Visibility = _showingDiscover && !_showingSettings ? Visibility.Visible : Visibility.Collapsed;
         SettingsView.Visibility = _showingSettings ? Visibility.Visible : Visibility.Collapsed;
 
         var activeBg = (Brush)Application.Current.Resources["StudioElevatedBrush"];
@@ -992,11 +1041,13 @@ public sealed partial class MainWindow : Window
         Button[] filterButtons = [NavAllButton, NavFavoritesButton, NavImagesButton, NavVideosButton, NavWebButton];
         foreach (var btn in filterButtons)
         {
-            var selected = !_showingSettings && string.Equals(btn.Tag as string, _activeFilter, StringComparison.Ordinal);
+            var selected = !_showingSettings && !_showingDiscover && string.Equals(btn.Tag as string, _activeFilter, StringComparison.Ordinal);
             btn.Background = selected ? activeBg : transparent;
             btn.Foreground = selected ? activeFg : mutedFg;
         }
 
+        NavDiscoverButton.Background = _showingDiscover && !_showingSettings ? activeBg : transparent;
+        NavDiscoverButton.Foreground = _showingDiscover && !_showingSettings ? activeFg : mutedFg;
         NavSettingsButton.Background = _showingSettings ? activeBg : transparent;
         NavSettingsButton.Foreground = _showingSettings ? activeFg : mutedFg;
 
@@ -1008,6 +1059,173 @@ public sealed partial class MainWindow : Window
             "web" => "Web",
             _ => "Biblioteca",
         };
+    }
+
+    // ---- online discover / search (M6) ----------------------------------------------------
+
+    private async void OnDiscoverSearchClick(object sender, RoutedEventArgs e) => await RunDiscoverSearchAsync();
+
+    private async void OnDiscoverSearchKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter)
+        {
+            e.Handled = true;
+            await RunDiscoverSearchAsync();
+        }
+    }
+
+    private async void OnDiscoverChipClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Content: string term })
+        {
+            DiscoverSearchBox.Text = term;
+            await RunDiscoverSearchAsync();
+        }
+    }
+
+    private async Task RunDiscoverSearchAsync()
+    {
+        var text = DiscoverSearchBox.Text.Trim();
+        if (text.Length == 0)
+        {
+            return;
+        }
+
+        _discoverCts?.Cancel();
+        _discoverCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _discoverCts = cts;
+
+        DiscoverSearchButton.IsEnabled = false;
+        DiscoverEmptyState.Visibility = Visibility.Collapsed;
+        DiscoverNoResults.Visibility = Visibility.Collapsed;
+        DiscoverWarningText.Visibility = Visibility.Collapsed;
+        DiscoverLoadingRing.IsActive = true;
+        DiscoverLoadingRing.Visibility = Visibility.Visible;
+        _discoverItems.Clear();
+        DiscoverCountText.Text = string.Empty;
+
+        var providerId = (DiscoverProviderBox.SelectedItem as Choice<string?>)?.Value;
+        var filter = (DiscoverFilterBox.SelectedItem as Choice<ContentMediaFilter>)?.Value ?? ContentMediaFilter.All;
+        var query = new ContentSearchQuery(text, filter, Page: 1, PageSize: 20);
+
+        try
+        {
+            var (items, warnings) = await _aggregator.SearchAsync(query, providerId, cts.Token);
+            if (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            foreach (var remote in items)
+            {
+                var card = new RemoteWallpaperItem(remote);
+                if (!string.IsNullOrEmpty(remote.ThumbnailUrl))
+                {
+                    try
+                    {
+                        card.Thumbnail = new BitmapImage(new Uri(remote.ThumbnailUrl));
+                    }
+                    catch (UriFormatException)
+                    {
+                    }
+                }
+
+                _discoverItems.Add(card);
+            }
+
+            DiscoverCountText.Text = items.Count == 1 ? "1 resultado" : $"{items.Count} resultados";
+            DiscoverNoResults.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+
+            if (warnings.Count > 0)
+            {
+                DiscoverWarningText.Text = string.Join(" · ", warnings);
+                DiscoverWarningText.Visibility = Visibility.Visible;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            if (ReferenceEquals(_discoverCts, cts))
+            {
+                DiscoverLoadingRing.IsActive = false;
+                DiscoverLoadingRing.Visibility = Visibility.Collapsed;
+                DiscoverSearchButton.IsEnabled = true;
+            }
+        }
+    }
+
+    private async void OnRemoteActionClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { DataContext: RemoteWallpaperItem card })
+        {
+            return;
+        }
+
+        // Already downloaded -> apply straight to the selected monitor(s).
+        if (card.IsDownloaded && card.LocalPath is { } localPath)
+        {
+            var existing = _all.FirstOrDefault(i => SamePath(i.Path, localPath));
+            if (existing is not null)
+            {
+                await ApplyAsync(existing);
+            }
+
+            return;
+        }
+
+        // Downloading -> cancel cleanly (keeps .part file for resume).
+        if (card.IsDownloading)
+        {
+            card.DownloadCts?.Cancel();
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        card.DownloadCts = cts;
+        card.DownloadPercent = 0;
+        card.IsDownloading = true;
+
+        var progress = new Progress<DownloadProgress>(p =>
+        {
+            if (p.Percent is { } pct)
+            {
+                card.DownloadPercent = pct;
+            }
+        });
+
+        try
+        {
+            var provider = _aggregator.FindProvider(card.Remote.ProviderId);
+            var result = await _downloader.DownloadAsync(card.Remote, provider, progress, ct: cts.Token);
+            card.LocalPath = result.FilePath;
+
+            var libItem = _library.Add(result.FilePath, out var isNew);
+            if (libItem is not null && isNew)
+            {
+                AddCard(libItem);
+                RefreshView();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            Log.Error($"Download failed for '{card.Title}'", ex);
+            ShowModal(
+                title: "No se pudo descargar el fondo",
+                message: $"No se pudo descargar «{card.Title}» desde {card.ProviderLabel}: {ex.Message}",
+                iconGlyph: "\uEA39");
+        }
+        finally
+        {
+            card.IsDownloading = false;
+            card.DownloadCts = null;
+            cts.Dispose();
+        }
     }
 
     private void OnSearchChanged(object sender, TextChangedEventArgs e) => RefreshView();

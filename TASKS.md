@@ -76,6 +76,13 @@ Todo lo marcado se probó en el monitor secundario (1080p60) con material sinté
 - [x] Refresco automático de la lista de monitores en la app cuando cambian las pantallas con la ventana abierta
 - [x] 77 pruebas automáticas en verde (`Core.Tests` + `Engine.Tests`), compilación Release con `-warnaserror` sin avisos
 
+## v0.4.0-alpha (M6 · Buscador y descargas)
+- [x] Conectores `IContentProvider` permitidos en ADR-0009: **NASA** (imágenes y vídeos MP4), **Openverse** (imágenes CC/PD) y **Wikimedia Commons** (imágenes, GIF animados y vídeos WebM/OGV) con aislamiento de fallos en `ContentAggregator`
+- [x] `WallpaperDownloader` con progreso, cancelación, reanudación HTTP `Range` (`.part`), reintentos con *backoff*, deduplicación SHA-256 y metadatos de autor/licencia SPDX en `.attribution.json`
+- [x] Vista integrada **Descubrir** en la barra lateral desplegable (filtros por fuente y tipo, chips rápidos, descarga con progreso y botón **Aplicar** en un clic)
+- [x] Icono de bandeja Nano Banana (Opción 1: luna crema + insignia roja con la **A**, transparencia real) y corrección del recuadro cuadrado de *hover* en `GridViewItem`
+- [x] Pruebas automáticas offline `ContentProviderTests` (proveedores, reanudación, reintentos, deduplicación, atribución)
+
 ## v0.1.0-alpha (M5 · Distribución y actualizaciones — MVP completo)
 - [x] Integración de Velopack (`1.2.161`) con *hooks* de ciclo de vida en `Program.cs` (detención limpia del motor por IPC, reparación de `Autostart` tras actualizar, eliminación de `HKCU\...\Run` al desinstalar). ADR-0007
 - [x] Comprobación y aplicación de actualizaciones en la UI (`UpdateConfig`, `UpdateService`, sección *Actualizaciones* en Configuración + barra interactiva «Actualizar y reiniciar») con soporte para modo portable y `AETHERWALL_UPDATE_URL`
@@ -111,6 +118,6 @@ Todo lo marcado se probó en el monitor secundario (1080p60) con material sinté
 - [ ] Imágenes AVIF/HEIC; vídeos MKV/WebM/MOV
 
 ## Siguiente
-- [ ] Probar a mano la lista anterior (incluido un fondo web `.awp`/`.html` y el flujo instalar → actualizar → desinstalar con `AetherWall-win-Setup.exe`) y anotar mediciones en `docs/BENCHMARKS.md`
+- [ ] Probar a mano la lista anterior (incluido el buscador **Descubrir** y el flujo instalar → actualizar con Velopack) y anotar mediciones en `docs/BENCHMARKS.md`
 - [ ] Compilar `Engine.exe` como binario NativeAOT separado (requiere aprobar instalación de VS Build Tools C++)
-- [ ] Opcional post-MVP: buscador de fondos (M6), shaders HLSL (M7), SDK de plugins (M8)
+- [ ] Opcional post-MVP: shaders HLSL e interacción con el ratón (M7), SDK de plugins (M8), firma/1.0 (M9)
