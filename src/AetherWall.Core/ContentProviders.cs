@@ -68,10 +68,33 @@ public interface IContentProvider
         Task.FromResult<string?>(item.DownloadUrl);
 }
 
+public sealed record WorkshopEntry(
+    string Id,
+    string Title,
+    string Author,
+    string Category,
+    List<string>? Tags,
+    WallpaperKind Kind,
+    bool IsAnimated,
+    string DownloadUrl,
+    string? ThumbnailUrl,
+    string? PageUrl,
+    int Width,
+    int Height,
+    string License,
+    string? LicenseUrl,
+    string FileExtension);
+
+public sealed class WorkshopCatalog
+{
+    public int Schema { get; set; } = 1;
+    public List<WorkshopEntry> Items { get; set; } = [];
+}
+
 public static class ContentHttp
 {
     public const string UserAgentProduct = "AetherWall";
-    public const string UserAgentVersion = "0.4";
+    public const string UserAgentVersion = "0.5";
 
     public static HttpClient CreateClient(TimeSpan? timeout = null)
     {
@@ -81,10 +104,272 @@ public static class ContentHttp
         return client;
     }
 
-    public static string EnsureHttps(string url) =>
-        url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+    public static string EnsureHttps(string url)
+    {
+        var upgraded = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
             ? "https://" + url[7..]
             : url;
+        return upgraded.Replace(" ", "%20", StringComparison.Ordinal);
+    }
+}
+
+/// <summary>
+/// Lightweight curated AetherWall Workshop catalog hosted as a single JSON file on GitHub
+/// (with automatic offline fallback to the local bundled copy). Supports animated MP4/WebM/GIF and future .awp packages.
+/// </summary>
+public sealed class WorkshopCatalogProvider(
+    HttpClient http,
+    string? remoteUrl = null,
+    string? localFallbackPath = null) : IContentProvider
+{
+    public const string DefaultCatalogUrl = "https://raw.githubusercontent.com/Alesimm/AetherWall/main/catalog/workshop.json";
+
+    private readonly string _remoteUrl = remoteUrl ?? DefaultCatalogUrl;
+    private readonly string _localFallbackPath = localFallbackPath ?? Path.Combine(AppContext.BaseDirectory, "catalog", "workshop.json");
+
+    public string Id => "workshop";
+    public string DisplayName => "Workshop";
+    public bool SupportsVideos => true;
+
+    public async Task<ContentSearchResult> SearchAsync(ContentSearchQuery query, CancellationToken ct = default)
+    {
+        WorkshopCatalog? catalog = null;
+        string? warning = null;
+
+        try
+        {
+            using var resp = await http.GetAsync(_remoteUrl, ct).ConfigureAwait(false);
+            if (resp.IsSuccessStatusCode)
+            {
+                await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+                catalog = await JsonSerializer.DeserializeAsync(stream, CoreJsonContext.Default.WorkshopCatalog, ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException)
+        {
+            warning = "Workshop sin conexión (mostrando catálogo local).";
+        }
+
+        if (catalog is null && File.Exists(_localFallbackPath))
+        {
+            try
+            {
+                await using var fs = File.OpenRead(_localFallbackPath);
+                catalog = await JsonSerializer.DeserializeAsync(fs, CoreJsonContext.Default.WorkshopCatalog, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or JsonException)
+            {
+            }
+        }
+
+        if (catalog is null)
+        {
+            return new ContentSearchResult(Id, [], warning ?? "No se pudo cargar el catálogo Workshop.");
+        }
+
+        var term = query.Query.Trim();
+        var isBrowseAll = term.Length == 0 || term.Equals("popular", StringComparison.OrdinalIgnoreCase);
+
+        var items = new List<RemoteWallpaper>();
+        foreach (var entry in catalog.Items)
+        {
+            if (query.Filter == ContentMediaFilter.Animated && !entry.IsAnimated && entry.Kind != WallpaperKind.Video)
+            {
+                continue;
+            }
+
+            if (query.Filter == ContentMediaFilter.Images && (entry.IsAnimated || entry.Kind == WallpaperKind.Video))
+            {
+                continue;
+            }
+
+            if (!isBrowseAll && !MatchesTerm(entry, term))
+            {
+                continue;
+            }
+
+            items.Add(new RemoteWallpaper(
+                Id: entry.Id,
+                ProviderId: Id,
+                Title: entry.Title,
+                Kind: entry.Kind,
+                IsAnimated: entry.IsAnimated,
+                DownloadUrl: ContentHttp.EnsureHttps(entry.DownloadUrl),
+                ThumbnailUrl: entry.ThumbnailUrl is null ? null : ContentHttp.EnsureHttps(entry.ThumbnailUrl),
+                PageUrl: entry.PageUrl,
+                Width: entry.Width,
+                Height: entry.Height,
+                Author: entry.Author,
+                License: entry.License,
+                LicenseUrl: entry.LicenseUrl,
+                FileExtension: entry.FileExtension));
+        }
+
+        return new ContentSearchResult(Id, items, warning);
+    }
+
+    private static bool MatchesTerm(WorkshopEntry entry, string term)
+    {
+        if (entry.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || entry.Category.Contains(term, StringComparison.OrdinalIgnoreCase)
+            || entry.Author.Contains(term, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return entry.Tags is { Count: > 0 }
+            && entry.Tags.Any(t => t.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || term.Contains(t, StringComparison.OrdinalIgnoreCase));
+    }
+}
+
+/// <summary>
+/// Wallhaven official v1 JSON API (SFW purity=100 by default, widescreen 16:9/16:10/21:9 >= 1080p,
+/// 45 req/min without API key; optional user key via AETHERWALL_WALLHAVEN_API_KEY).
+/// Great source for anime, cars, cyberpunk, dark minimalist, and landscape wallpapers.
+/// </summary>
+public sealed class WallhavenProvider(HttpClient http, string? apiKey = null) : IContentProvider
+{
+    public const string ApiKeyEnvVar = "AETHERWALL_WALLHAVEN_API_KEY";
+    private const string Endpoint = "https://wallhaven.cc/api/v1/search";
+
+    private readonly string? _apiKey = string.IsNullOrWhiteSpace(apiKey)
+        ? Environment.GetEnvironmentVariable(ApiKeyEnvVar)?.Trim()
+        : apiKey.Trim();
+
+    public string Id => "wallhaven";
+    public string DisplayName => "Wallhaven";
+    public bool SupportsVideos => false;
+
+    public async Task<ContentSearchResult> SearchAsync(ContentSearchQuery query, CancellationToken ct = default)
+    {
+        if (query.Filter == ContentMediaFilter.Animated)
+        {
+            return new ContentSearchResult(Id, []);
+        }
+
+        var rawTerm = query.Query.Trim();
+        var (categories, searchQuery, sorting) = MapQuery(rawTerm);
+        var page = Math.Max(1, query.Page);
+
+        var url = $"{Endpoint}?categories={categories}&purity=100&atleast=1920x1080&ratios=16x9,16x10,21x9&sorting={sorting}&page={page}";
+        if (sorting == "toplist")
+        {
+            url += "&topRange=1M";
+        }
+
+        if (!string.IsNullOrEmpty(searchQuery))
+        {
+            url += $"&q={Uri.EscapeDataString(searchQuery)}";
+        }
+
+        if (!string.IsNullOrEmpty(_apiKey))
+        {
+            url += $"&apikey={Uri.EscapeDataString(_apiKey)}";
+        }
+
+        try
+        {
+            using var resp = await http.GetAsync(url, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return new ContentSearchResult(Id, [], $"Wallhaven respondió {(int)resp.StatusCode}.");
+            }
+
+            await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+            return new ContentSearchResult(Id, ParseResults(doc.RootElement));
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException)
+        {
+            return new ContentSearchResult(Id, [], $"Wallhaven no disponible: {ex.Message}");
+        }
+    }
+
+    internal static (string Categories, string Query, string Sorting) MapQuery(string rawTerm)
+    {
+        if (string.IsNullOrWhiteSpace(rawTerm) || rawTerm.Equals("popular", StringComparison.OrdinalIgnoreCase))
+        {
+            return ("110", string.Empty, "toplist");
+        }
+
+        return rawTerm.ToLowerInvariant() switch
+        {
+            "anime" => ("010", string.Empty, "toplist"),
+            "autos" or "cars" or "car" => ("100", "car", "toplist"),
+            "cyberpunk" => ("110", "cyberpunk", "toplist"),
+            "espacio" or "space" => ("100", "space nebula", "toplist"),
+            "minimal" or "minimalista" => ("100", "minimalism dark", "toplist"),
+            "naturaleza" or "nature" => ("100", "nature landscape", "toplist"),
+            _ => ("110", rawTerm, "relevance"),
+        };
+    }
+
+    private static List<RemoteWallpaper> ParseResults(JsonElement root)
+    {
+        if (!root.TryGetProperty("data", out var data) || data.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var items = new List<RemoteWallpaper>();
+        foreach (var el in data.EnumerateArray())
+        {
+            var path = el.TryGetProperty("path", out var pEl) ? pEl.GetString() : null;
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                continue;
+            }
+
+            var purity = el.TryGetProperty("purity", out var purEl) ? purEl.GetString() : "sfw";
+            if (!string.Equals(purity, "sfw", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var id = el.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? Guid.NewGuid().ToString("N") : Guid.NewGuid().ToString("N");
+            var category = el.TryGetProperty("category", out var cEl) ? cEl.GetString() ?? "general" : "general";
+            var pageUrl = el.TryGetProperty("url", out var uEl) ? uEl.GetString() : null;
+            var width = el.TryGetProperty("dimension_x", out var wx) && wx.TryGetInt32(out var w) ? w : 0;
+            var height = el.TryGetProperty("dimension_y", out var wy) && wy.TryGetInt32(out var h) ? h : 0;
+            var mime = el.TryGetProperty("file_type", out var ft) ? ft.GetString() ?? "image/jpeg" : "image/jpeg";
+            var ext = mime.Contains("png", StringComparison.OrdinalIgnoreCase) ? ".png" : ".jpg";
+
+            string? thumbUrl = null;
+            if (el.TryGetProperty("thumbs", out var thumbs) && thumbs.ValueKind == JsonValueKind.Object)
+            {
+                thumbUrl = (thumbs.TryGetProperty("large", out var lg) ? lg.GetString() : null)
+                    ?? (thumbs.TryGetProperty("small", out var sm) ? sm.GetString() : null);
+            }
+
+            var niceCat = char.ToUpperInvariant(category[0]) + category[1..];
+            items.Add(new RemoteWallpaper(
+                Id: id,
+                ProviderId: "wallhaven",
+                Title: $"{niceCat} · {id}",
+                Kind: WallpaperKind.Image,
+                IsAnimated: false,
+                DownloadUrl: ContentHttp.EnsureHttps(path),
+                ThumbnailUrl: thumbUrl is null ? ContentHttp.EnsureHttps(path) : ContentHttp.EnsureHttps(thumbUrl),
+                PageUrl: pageUrl,
+                Width: width,
+                Height: height,
+                Author: "Wallhaven",
+                License: "Wallhaven-SFW",
+                LicenseUrl: pageUrl,
+                FileExtension: ext));
+        }
+
+        return items;
+    }
 }
 
 /// <summary>
@@ -627,7 +912,7 @@ public sealed class ContentAggregator(IReadOnlyList<IContentProvider> providers)
             ? providers
             : providers.Where(p => string.Equals(p.Id, onlyProviderId, StringComparison.OrdinalIgnoreCase)).ToList();
 
-        if (selected.Count == 0 || string.IsNullOrWhiteSpace(query.Query))
+        if (selected.Count == 0)
         {
             return ([], []);
         }

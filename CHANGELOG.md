@@ -4,6 +4,19 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.5.0-alpha] - 2026-12-18
+AetherWall Workshop + Wallhaven SFW en **Descubrir** con carga automática de recomendados.
+
+### Added
+- **AetherWall Workshop (`catalog/workshop.json` + `WorkshopCatalogProvider`)**: catálogo curado y ligero de fondos animados (`.mp4`/`.webm`/`.gif`/`.awp`) servido desde GitHub sin backend propio, con copia local offline. Cualquier nuevo fondo añadido por PR aparece al instante en todas las apps instaladas.
+- **Conector oficial Wallhaven v1 (`WallhavenProvider`)**: fondos panorámicos `16:9`/`16:10`/`21:9` (`>=1080p` hasta 4K) de **Anime**, **Autos**, **Cyberpunk**, **Espacio**, **Minimal** y **Naturaleza**, **SFW (`purity=100`)** por defecto, sin clave obligatoria (`45 req/min`).
+- **Carga automática de recomendados y categorías rápidas**: al abrir **Descubrir** se cargan al instante los fondos **Populares**; cabecera ordenada en 2 filas con píldoras de categoría (`Populares`, `Animados`, `Anime`, `Autos`, `Cyberpunk`, `Espacio`, `Minimal`, `Naturaleza`) y recarga instantánea al cambiar fuente o tipo.
+
+### Fixed
+- **Buscador más fiable y rápido**: reemplazados Openverse (limitado a 10 búsquedas anónimas/día) y Wikimedia Commons (`cirrussearch-too-busy-error`) en el flujo por defecto por **Workshop + Wallhaven + NASA Vídeos**.
+- **URLs con espacios en manifiestos de NASA**: `ContentHttp.EnsureHttps` codifica espacios para evitar errores al resolver vídeos.
+- **Tarjetas más limpias**: el botón `Descargar` / `Cancelar` / `Aplicar` pasa debajo de la miniatura, dejando la imagen despejada.
+
 ## [0.4.0-alpha] - 2026-12-18
 Hito M6 (Buscador y descargas de fondos con licencia verificable).
 

@@ -47,17 +47,17 @@ public sealed partial class MainWindow : Window
 
     private static readonly Choice<string?>[] DiscoverProviderChoices =
     [
-        new("Todas las fuentes", null),
-        new("NASA", "nasa"),
-        new("Openverse", "openverse"),
-        new("Wikimedia Commons", "wikimedia"),
+        new("Todas", null),
+        new("Workshop", "workshop"),
+        new("Wallhaven", "wallhaven"),
+        new("NASA Vídeos", "nasa"),
     ];
 
     private static readonly Choice<ContentMediaFilter>[] DiscoverFilterChoices =
     [
         new("Todo", ContentMediaFilter.All),
         new("Imágenes", ContentMediaFilter.Images),
-        new("Animados / Vídeo", ContentMediaFilter.Animated),
+        new("Animados", ContentMediaFilter.Animated),
     ];
 
     private readonly List<WallpaperItem> _all = [];
@@ -73,6 +73,9 @@ public sealed partial class MainWindow : Window
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
     private readonly UpdateService _updates = new();
     private CancellationTokenSource? _discoverCts;
+    private string _activeDiscoverCategory = "popular";
+    private bool _discoverLoadedOnce;
+    private bool _syncingDiscoverFilters;
     private UpdateCheckResult? _pendingUpdate;
     private string? _lastPromptedUpdateVersion;
     private string? _lastEngineErrorMessage;
@@ -100,9 +103,9 @@ public sealed partial class MainWindow : Window
 
         _aggregator = new ContentAggregator(
         [
+            new WorkshopCatalogProvider(_contentHttp),
+            new WallhavenProvider(_contentHttp),
             new NasaMediaProvider(_contentHttp),
-            new OpenverseProvider(_contentHttp),
-            new WikimediaCommonsProvider(_contentHttp),
         ]);
         _downloader = new WallpaperDownloader(_contentHttp);
 
@@ -110,10 +113,13 @@ public sealed partial class MainWindow : Window
         LoadBrandLogo();
         Gallery.ItemsSource = _items;
         DiscoverGrid.ItemsSource = _discoverItems;
+        _syncingDiscoverFilters = true;
         DiscoverProviderBox.ItemsSource = DiscoverProviderChoices;
         DiscoverProviderBox.SelectedIndex = 0;
         DiscoverFilterBox.ItemsSource = DiscoverFilterChoices;
         DiscoverFilterBox.SelectedIndex = 0;
+        _syncingDiscoverFilters = false;
+        UpdateDiscoverChipVisuals();
         VersionText.Text = UpdateService.CurrentVersion;
         SettingsModeText.Text = _updates.IsInstalled ? "Instalado" : "Modo portable";
         UpdateStatusText.Text = $"{UpdateService.CurrentVersion} · Comprobando actualizaciones...";
@@ -990,11 +996,18 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void OnNavDiscoverClick(object sender, RoutedEventArgs e)
+    private async void OnNavDiscoverClick(object sender, RoutedEventArgs e)
     {
         _showingDiscover = true;
         _showingSettings = false;
         UpdateNavVisuals();
+
+        // Automatically load recommended popular wallpapers the first time Discover is opened.
+        if (!_discoverLoadedOnce)
+        {
+            _discoverLoadedOnce = true;
+            await RunDiscoverSearchAsync("popular");
+        }
     }
 
     private void OnNavSettingsClick(object sender, RoutedEventArgs e)
@@ -1061,34 +1074,92 @@ public sealed partial class MainWindow : Window
         };
     }
 
-    // ---- online discover / search (M6) ----------------------------------------------------
+    // ---- online discover / workshop (M6+) -------------------------------------------------
 
-    private async void OnDiscoverSearchClick(object sender, RoutedEventArgs e) => await RunDiscoverSearchAsync();
+    private async void OnDiscoverSearchClick(object sender, RoutedEventArgs e)
+    {
+        _activeDiscoverCategory = string.Empty;
+        UpdateDiscoverChipVisuals();
+        await RunDiscoverSearchAsync(DiscoverSearchBox.Text.Trim());
+    }
 
     private async void OnDiscoverSearchKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == Windows.System.VirtualKey.Enter)
         {
             e.Handled = true;
-            await RunDiscoverSearchAsync();
+            _activeDiscoverCategory = string.Empty;
+            UpdateDiscoverChipVisuals();
+            await RunDiscoverSearchAsync(DiscoverSearchBox.Text.Trim());
         }
+    }
+
+    private async void OnDiscoverFilterChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingDiscoverFilters || !_discoverLoadedOnce)
+        {
+            return;
+        }
+
+        var term = string.IsNullOrWhiteSpace(DiscoverSearchBox.Text) ? _activeDiscoverCategory : DiscoverSearchBox.Text.Trim();
+        await RunDiscoverSearchAsync(term);
     }
 
     private async void OnDiscoverChipClick(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Content: string term })
+        if (sender is not Button { Tag: string cat })
         {
-            DiscoverSearchBox.Text = term;
-            await RunDiscoverSearchAsync();
+            return;
+        }
+
+        _activeDiscoverCategory = cat;
+        UpdateDiscoverChipVisuals();
+
+        _syncingDiscoverFilters = true;
+        if (cat == "animated")
+        {
+            DiscoverFilterBox.SelectedIndex = 2; // Animados
+            DiscoverSearchBox.Text = string.Empty;
+        }
+        else if (cat == "popular")
+        {
+            DiscoverFilterBox.SelectedIndex = 0; // Todo
+            DiscoverSearchBox.Text = string.Empty;
+        }
+        else
+        {
+            DiscoverFilterBox.SelectedIndex = 0; // Todo
+            DiscoverSearchBox.Text = (sender as Button)?.Content?.ToString() ?? cat;
+        }
+        _syncingDiscoverFilters = false;
+
+        await RunDiscoverSearchAsync(cat is "animated" or "popular" ? "popular" : cat);
+    }
+
+    private void UpdateDiscoverChipVisuals()
+    {
+        var activeBg = (Brush)Application.Current.Resources["StudioAccentBrush"];
+        var activeFg = (Brush)Application.Current.Resources["StudioAccentTextBrush"];
+        var idleBg = (Brush)Application.Current.Resources["StudioCardBrush"];
+        var idleFg = (Brush)Application.Current.Resources["StudioBodyBrush"];
+        var idleBorder = (Brush)Application.Current.Resources["StudioBorderBrush"];
+
+        Button[] chips = [CatPopular, CatAnimated, CatAnime, CatCars, CatCyberpunk, CatSpace, CatMinimal, CatNature];
+        foreach (var chip in chips)
+        {
+            var isSelected = string.Equals(chip.Tag as string, _activeDiscoverCategory, StringComparison.OrdinalIgnoreCase);
+            chip.Background = isSelected ? activeBg : idleBg;
+            chip.Foreground = isSelected ? activeFg : idleFg;
+            chip.BorderBrush = isSelected ? activeBg : idleBorder;
         }
     }
 
-    private async Task RunDiscoverSearchAsync()
+    private async Task RunDiscoverSearchAsync(string? overrideTerm = null)
     {
-        var text = DiscoverSearchBox.Text.Trim();
+        var text = (overrideTerm ?? DiscoverSearchBox.Text).Trim();
         if (text.Length == 0)
         {
-            return;
+            text = "popular";
         }
 
         _discoverCts?.Cancel();
@@ -1097,7 +1168,6 @@ public sealed partial class MainWindow : Window
         _discoverCts = cts;
 
         DiscoverSearchButton.IsEnabled = false;
-        DiscoverEmptyState.Visibility = Visibility.Collapsed;
         DiscoverNoResults.Visibility = Visibility.Collapsed;
         DiscoverWarningText.Visibility = Visibility.Collapsed;
         DiscoverLoadingRing.IsActive = true;
@@ -1107,7 +1177,7 @@ public sealed partial class MainWindow : Window
 
         var providerId = (DiscoverProviderBox.SelectedItem as Choice<string?>)?.Value;
         var filter = (DiscoverFilterBox.SelectedItem as Choice<ContentMediaFilter>)?.Value ?? ContentMediaFilter.All;
-        var query = new ContentSearchQuery(text, filter, Page: 1, PageSize: 20);
+        var query = new ContentSearchQuery(text, filter, Page: 1, PageSize: 24);
 
         try
         {
@@ -1134,7 +1204,7 @@ public sealed partial class MainWindow : Window
                 _discoverItems.Add(card);
             }
 
-            DiscoverCountText.Text = items.Count == 1 ? "1 resultado" : $"{items.Count} resultados";
+            DiscoverCountText.Text = items.Count == 1 ? "1 fondo" : $"{items.Count} fondos";
             DiscoverNoResults.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
             if (warnings.Count > 0)

@@ -76,6 +76,13 @@ Todo lo marcado se probó en el monitor secundario (1080p60) con material sinté
 - [x] Refresco automático de la lista de monitores en la app cuando cambian las pantallas con la ventana abierta
 - [x] 77 pruebas automáticas en verde (`Core.Tests` + `Engine.Tests`), compilación Release con `-warnaserror` sin avisos
 
+## v0.5.0-alpha (Workshop ligero + Wallhaven SFW + carga automática en Descubrir)
+- [x] Catálogo curado `catalog/workshop.json` (`WorkshopCatalogProvider`) con respaldo local offline y `catalog/README.md`
+- [x] Conector oficial `WallhavenProvider` (API v1, SFW `purity=100`, panorámicos `>=1080p`, categorías Anime/Autos/Cyberpunk/Espacio/Minimal/Naturaleza)
+- [x] Carga automática de recomendados (**Populares**) al abrir **Descubrir**, píldoras de categoría rápidas, cabecera de 2 filas y botón `Descargar`/`Aplicar` fuera de la miniatura
+- [x] Fix de espacios sin codificar en URLs de manifiestos de NASA y reemplazo de Openverse (10/día) / Wikimedia (busy) en el flujo por defecto
+- [x] Pruebas automáticas para `WallhavenProvider` y `WorkshopCatalogProvider`
+
 ## v0.4.0-alpha (M6 · Buscador y descargas)
 - [x] Conectores `IContentProvider` permitidos en ADR-0009: **NASA** (imágenes y vídeos MP4), **Openverse** (imágenes CC/PD) y **Wikimedia Commons** (imágenes, GIF animados y vídeos WebM/OGV) con aislamiento de fallos en `ContentAggregator`
 - [x] `WallpaperDownloader` con progreso, cancelación, reanudación HTTP `Range` (`.part`), reintentos con *backoff*, deduplicación SHA-256 y metadatos de autor/licencia SPDX en `.attribution.json`

@@ -16,6 +16,8 @@ public sealed partial class RemoteWallpaperItem(RemoteWallpaper remote) : INotif
 
     public string ProviderLabel => Remote.ProviderId switch
     {
+        "workshop" => "Workshop",
+        "wallhaven" => "Wallhaven",
         "nasa" => "NASA",
         "openverse" => "Openverse",
         "wikimedia" => "Wikimedia",
@@ -25,17 +27,23 @@ public sealed partial class RemoteWallpaperItem(RemoteWallpaper remote) : INotif
     public string KindLabel => Remote.Kind switch
     {
         WallpaperKind.Video => "Vídeo",
+        WallpaperKind.Web => "Web",
         _ => Remote.IsAnimated ? "GIF" : "Imagen",
     };
 
-    public string KindGlyph => Remote.Kind == WallpaperKind.Video ? "\uE714" : "\uEB9F";
+    public string KindGlyph => Remote.Kind switch
+    {
+        WallpaperKind.Video => "\uE714",
+        WallpaperKind.Web => "\uE774",
+        _ => "\uEB9F",
+    };
 
     public string MetaLine
     {
         get
         {
             var dims = Remote.Width > 0 && Remote.Height > 0 ? $" · {Remote.Width}×{Remote.Height}" : string.Empty;
-            return $"{ProviderLabel} · {Remote.License}{dims}";
+            return $"{ProviderLabel}{dims}";
         }
     }
 

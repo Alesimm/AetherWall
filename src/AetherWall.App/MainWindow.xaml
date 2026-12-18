@@ -161,7 +161,7 @@
             <DataTemplate x:Key="RemoteWallpaperTemplate" x:DataType="local:RemoteWallpaperItem">
                 <StackPanel
                     Width="278"
-                    Spacing="7"
+                    Spacing="8"
                     ToolTipService.ToolTip="{x:Bind Tooltip}">
                     <Grid
                         Width="278"
@@ -175,13 +175,13 @@
                             Source="{x:Bind Thumbnail, Mode=OneWay}"
                             Stretch="UniformToFill" />
 
-                        <!--  Bottom-left media kind pill  -->
+                        <!--  Subtle bottom-left media kind pill; artwork stays unobstructed  -->
                         <Border
                             Margin="10"
                             Padding="8,3,9,4"
                             HorizontalAlignment="Left"
                             VerticalAlignment="Bottom"
-                            Background="#B80D0E12"
+                            Background="#CC0D0E12"
                             CornerRadius="6">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <FontIcon
@@ -195,29 +195,9 @@
                             </StackPanel>
                         </Border>
 
-                        <!--  Bottom-right download / cancel / apply pill  -->
-                        <Button
-                            Height="28"
-                            Margin="10"
-                            Padding="11,0,11,0"
-                            HorizontalAlignment="Right"
-                            VerticalAlignment="Bottom"
-                            Background="{StaticResource StudioAccentBrush}"
-                            BorderThickness="0"
-                            Click="OnRemoteActionClick"
-                            CornerRadius="14"
-                            Foreground="{StaticResource StudioAccentTextBrush}">
-                            <TextBlock
-                                FontSize="11.5"
-                                FontWeight="SemiBold"
-                                Foreground="{StaticResource StudioAccentTextBrush}"
-                                Text="{x:Bind ActionLabel, Mode=OneWay}" />
-                        </Button>
-
-                        <!--  Download progress bar pinned at bottom edge  -->
+                        <!--  Slim download progress bar pinned along bottom edge  -->
                         <ProgressBar
                             Height="3"
-                            Margin="10,0,10,4"
                             VerticalAlignment="Bottom"
                             Maximum="100"
                             Minimum="0"
@@ -225,19 +205,42 @@
                             Value="{x:Bind DownloadPercent, Mode=OneWay}" />
                     </Grid>
 
-                    <StackPanel Margin="2,0,2,0" Spacing="2">
-                        <TextBlock
-                            FontSize="13"
-                            FontWeight="SemiBold"
-                            Foreground="{StaticResource StudioInkBrush}"
-                            Text="{x:Bind Title}"
-                            TextTrimming="CharacterEllipsis" />
-                        <TextBlock
-                            FontSize="11.5"
-                            Foreground="{StaticResource StudioSubtleBrush}"
-                            Text="{x:Bind MetaLine}"
-                            TextTrimming="CharacterEllipsis" />
-                    </StackPanel>
+                    <!--  Title/meta left + clean action pill right  -->
+                    <Grid Margin="2,0,2,0" ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Spacing="1">
+                            <TextBlock
+                                FontSize="12.5"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource StudioInkBrush}"
+                                Text="{x:Bind Title}"
+                                TextTrimming="CharacterEllipsis" />
+                            <TextBlock
+                                FontSize="11"
+                                Foreground="{StaticResource StudioSubtleBrush}"
+                                Text="{x:Bind MetaLine}"
+                                TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <Button
+                            Grid.Column="1"
+                            Height="28"
+                            Padding="12,0,12,0"
+                            VerticalAlignment="Center"
+                            Background="{StaticResource StudioAccentBrush}"
+                            BorderThickness="0"
+                            Click="OnRemoteActionClick"
+                            CornerRadius="8"
+                            Foreground="{StaticResource StudioAccentTextBrush}">
+                            <TextBlock
+                                FontSize="11.5"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource StudioAccentTextBrush}"
+                                Text="{x:Bind ActionLabel, Mode=OneWay}" />
+                        </Button>
+                    </Grid>
                 </StackPanel>
             </DataTemplate>
         </Grid.Resources>
@@ -558,7 +561,7 @@
                     </ScrollViewer>
                 </Grid>
 
-                <!--  Online Discover / Search View (M6: NASA, Openverse, Wikimedia Commons)  -->
+                <!--  Online Discover / Workshop View (Wallhaven SFW + AetherWall Workshop + NASA Videos)  -->
                 <Grid x:Name="DiscoverView" Grid.Row="1" Visibility="Collapsed">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -566,7 +569,8 @@
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Margin="32,6,32,12" ColumnSpacing="10">
+                    <!--  Row 1: Title + clean Search Bar + Buscar button  -->
+                    <Grid Grid.Row="0" Margin="32,6,32,12" ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
@@ -588,41 +592,15 @@
                         </StackPanel>
 
                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
-                            <ComboBox
-                                x:Name="DiscoverProviderBox"
-                                MinWidth="148"
-                                Height="32"
-                                MinHeight="0"
-                                Padding="11,0,8,0"
-                                VerticalAlignment="Center"
-                                AutomationProperties.Name="Fuente"
-                                Background="{StaticResource StudioCardBrush}"
-                                BorderBrush="{StaticResource StudioBorderBrush}"
-                                CornerRadius="8"
-                                DisplayMemberPath="Label"
-                                FontSize="12.5" />
-                            <ComboBox
-                                x:Name="DiscoverFilterBox"
-                                MinWidth="136"
-                                Height="32"
-                                MinHeight="0"
-                                Padding="11,0,8,0"
-                                VerticalAlignment="Center"
-                                AutomationProperties.Name="Tipo de medio"
-                                Background="{StaticResource StudioCardBrush}"
-                                BorderBrush="{StaticResource StudioBorderBrush}"
-                                CornerRadius="8"
-                                DisplayMemberPath="Label"
-                                FontSize="12.5" />
                             <Border
-                                Width="220"
-                                Height="32"
+                                Width="280"
+                                Height="34"
                                 VerticalAlignment="Center"
                                 Background="{StaticResource StudioCardBrush}"
                                 BorderBrush="{StaticResource StudioBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="8">
-                                <Grid Padding="11,0,6,0" ColumnSpacing="8">
+                                <Grid Padding="12,0,8,0" ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
@@ -643,7 +621,7 @@
                                         BorderThickness="0"
                                         FontSize="12.5"
                                         KeyDown="OnDiscoverSearchKeyDown"
-                                        PlaceholderText="Ej. nebula, aurora, ocean">
+                                        PlaceholderText="Anime, autos, cyberpunk, espacio...">
                                         <TextBox.Resources>
                                             <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
                                             <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
@@ -659,8 +637,8 @@
                             </Border>
                             <Button
                                 x:Name="DiscoverSearchButton"
-                                Height="32"
-                                Padding="14,0,16,0"
+                                Height="34"
+                                Padding="16,0,18,0"
                                 VerticalAlignment="Center"
                                 Background="{StaticResource StudioAccentBrush}"
                                 BorderThickness="0"
@@ -672,24 +650,67 @@
                         </StackPanel>
                     </Grid>
 
-                    <!--  Provider Attribution & Soft Warnings Strip  -->
-                    <StackPanel Grid.Row="1" Margin="32,0,32,12" Spacing="4">
-                        <TextBlock
-                            FontSize="11.5"
-                            Foreground="{StaticResource StudioSubtleBrush}"
-                            Text="Fuentes con licencia verificable: NASA · Openverse · Wikimedia Commons" />
-                        <TextBlock
-                            x:Name="DiscoverWarningText"
-                            FontSize="11.5"
-                            Foreground="#E5A276"
-                            Text=""
-                            TextWrapping="Wrap"
-                            Visibility="Collapsed" />
-                    </StackPanel>
+                    <!--  Row 2: Quick Category Pills + Source & Media Filter Dropdowns  -->
+                    <Grid Grid.Row="1" Margin="32,0,32,16" ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <ScrollViewer HorizontalScrollBarVisibility="Hidden" HorizontalScrollMode="Auto" VerticalScrollMode="Disabled">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Button x:Name="CatPopular" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Populares" CornerRadius="15" FontSize="12" Tag="popular" />
+                                <Button x:Name="CatAnimated" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Animados" CornerRadius="15" FontSize="12" Tag="animated" />
+                                <Button x:Name="CatAnime" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Anime" CornerRadius="15" FontSize="12" Tag="anime" />
+                                <Button x:Name="CatCars" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Autos" CornerRadius="15" FontSize="12" Tag="cars" />
+                                <Button x:Name="CatCyberpunk" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Cyberpunk" CornerRadius="15" FontSize="12" Tag="cyberpunk" />
+                                <Button x:Name="CatSpace" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Espacio" CornerRadius="15" FontSize="12" Tag="space" />
+                                <Button x:Name="CatMinimal" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Minimal" CornerRadius="15" FontSize="12" Tag="minimal" />
+                                <Button x:Name="CatNature" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Naturaleza" CornerRadius="15" FontSize="12" Tag="nature" />
+                            </StackPanel>
+                        </ScrollViewer>
+
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                            <ComboBox
+                                x:Name="DiscoverProviderBox"
+                                MinWidth="128"
+                                Height="30"
+                                MinHeight="0"
+                                Padding="10,0,8,0"
+                                AutomationProperties.Name="Fuente"
+                                Background="{StaticResource StudioCardBrush}"
+                                BorderBrush="{StaticResource StudioBorderBrush}"
+                                CornerRadius="8"
+                                DisplayMemberPath="Label"
+                                FontSize="12"
+                                SelectionChanged="OnDiscoverFilterChanged" />
+                            <ComboBox
+                                x:Name="DiscoverFilterBox"
+                                MinWidth="118"
+                                Height="30"
+                                MinHeight="0"
+                                Padding="10,0,8,0"
+                                AutomationProperties.Name="Tipo de medio"
+                                Background="{StaticResource StudioCardBrush}"
+                                BorderBrush="{StaticResource StudioBorderBrush}"
+                                CornerRadius="8"
+                                DisplayMemberPath="Label"
+                                FontSize="12"
+                                SelectionChanged="OnDiscoverFilterChanged" />
+                        </StackPanel>
+                    </Grid>
 
                     <!--  Results Area  -->
                     <ScrollViewer Grid.Row="2" Padding="32,0,32,16" VerticalScrollBarVisibility="Auto">
-                        <StackPanel Spacing="16">
+                        <StackPanel Spacing="14">
+                            <TextBlock
+                                x:Name="DiscoverWarningText"
+                                FontSize="11.5"
+                                Foreground="#E5A276"
+                                Text=""
+                                TextWrapping="Wrap"
+                                Visibility="Collapsed" />
+
                             <ProgressRing
                                 x:Name="DiscoverLoadingRing"
                                 Width="28"
@@ -707,7 +728,7 @@
                                 SelectionMode="None">
                                 <GridView.ItemContainerStyle>
                                     <Style TargetType="GridViewItem">
-                                        <Setter Property="Margin" Value="0,0,16,18" />
+                                        <Setter Property="Margin" Value="0,0,16,20" />
                                         <Setter Property="Padding" Value="0" />
                                         <Setter Property="Template">
                                             <Setter.Value>
@@ -720,36 +741,19 @@
                                 </GridView.ItemContainerStyle>
                             </GridView>
 
-                            <!--  Initial empty state with quick starter chips  -->
                             <StackPanel
-                                x:Name="DiscoverEmptyState"
-                                Margin="0,56,0,0"
-                                HorizontalAlignment="Center"
-                                Spacing="14">
-                                <FontIcon FontSize="30" Foreground="{StaticResource StudioSubtleBrush}" Glyph="&#xE721;" />
-                                <TextBlock
-                                    HorizontalAlignment="Center"
-                                    FontSize="15"
-                                    FontWeight="SemiBold"
-                                    Foreground="{StaticResource StudioInkBrush}"
-                                    Text="Busca imágenes y vídeos libres" />
-                                <StackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="8">
-                                    <Button Click="OnDiscoverChipClick" Content="Nebula" CornerRadius="14" Padding="12,5" Background="{StaticResource StudioCardBrush}" BorderBrush="{StaticResource StudioBorderBrush}" />
-                                    <Button Click="OnDiscoverChipClick" Content="Aurora" CornerRadius="14" Padding="12,5" Background="{StaticResource StudioCardBrush}" BorderBrush="{StaticResource StudioBorderBrush}" />
-                                    <Button Click="OnDiscoverChipClick" Content="Earth" CornerRadius="14" Padding="12,5" Background="{StaticResource StudioCardBrush}" BorderBrush="{StaticResource StudioBorderBrush}" />
-                                    <Button Click="OnDiscoverChipClick" Content="Mountain" CornerRadius="14" Padding="12,5" Background="{StaticResource StudioCardBrush}" BorderBrush="{StaticResource StudioBorderBrush}" />
-                                    <Button Click="OnDiscoverChipClick" Content="Ocean" CornerRadius="14" Padding="12,5" Background="{StaticResource StudioCardBrush}" BorderBrush="{StaticResource StudioBorderBrush}" />
-                                </StackPanel>
-                            </StackPanel>
-
-                            <TextBlock
                                 x:Name="DiscoverNoResults"
                                 Margin="0,56,0,0"
                                 HorizontalAlignment="Center"
-                                FontSize="13.5"
-                                Foreground="{StaticResource StudioMutedBrush}"
-                                Text="Sin resultados para esta búsqueda."
-                                Visibility="Collapsed" />
+                                Spacing="10"
+                                Visibility="Collapsed">
+                                <FontIcon FontSize="26" Foreground="{StaticResource StudioSubtleBrush}" Glyph="&#xE721;" />
+                                <TextBlock
+                                    HorizontalAlignment="Center"
+                                    FontSize="13.5"
+                                    Foreground="{StaticResource StudioMutedBrush}"
+                                    Text="Sin resultados para esta búsqueda." />
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
                 </Grid>

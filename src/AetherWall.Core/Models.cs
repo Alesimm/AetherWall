@@ -280,7 +280,7 @@ public sealed record IpcResponse(
     List<EngineProblem>? Problems = null,
     string? Error = null);
 
-[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
+[JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true, PropertyNameCaseInsensitive = true)]
 [JsonSerializable(typeof(AppState))]
 [JsonSerializable(typeof(LibraryData))]
 [JsonSerializable(typeof(EngineStatus))]
@@ -288,4 +288,5 @@ public sealed record IpcResponse(
 [JsonSerializable(typeof(IpcResponse))]
 [JsonSerializable(typeof(WebManifest))]
 [JsonSerializable(typeof(WallpaperAttribution))]
+[JsonSerializable(typeof(WorkshopCatalog))]
 public sealed partial class CoreJsonContext : JsonSerializerContext;
