@@ -48,9 +48,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Loaded from disk at run time (sidebar logo and tray icon), so they must travel with the app. -->
+    <!-- Loaded from disk at run time (sidebar logo, tray icon, and offline Workshop catalog). -->
     <Content Include="Assets\AetherWallMark.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="Assets\AetherWallTray.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="..\..\catalog\workshop.json" Link="catalog\workshop.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

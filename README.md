@@ -42,7 +42,7 @@ Descarga **`AetherWall-win-Setup.exe`** (instalador por usuario sin permisos de 
 | ⚡ | Perfiles Eco / Equilibrado / Alto rendimiento (EcoQoS + suspensión profunda) | ✅ Prototipo |
 | 🌐 | Fondos web (HTML/CSS/JS/WebGL y paquetes `.awp`) en un entorno aislado | ✅ Prototipo |
 | 📦 | Instalador sin permisos de administrador y actualizaciones automáticas | ✅ MVP (`0.1.0-alpha`) |
-| 🔎 | Buscador de fondos en fuentes con licencia libre (NASA, Openverse, Wikimedia) | ✅ M6 (`0.4.0-alpha`) |
+| 🔎 | Descubrir y Workshop integrado (Wallhaven SFW + catálogo animado + NASA Vídeos) | ✅ M6 (`0.5.0-alpha`) |
 | ✨ | Shaders nativos y fondos interactivos con el ratón | Después |
 | 🧩 | Plugins | Futuro |
 

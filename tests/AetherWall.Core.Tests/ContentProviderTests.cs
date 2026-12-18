@@ -288,4 +288,118 @@ public sealed class ContentProviderTests : IDisposable
         Assert.DoesNotContain('*', clean);
         Assert.DoesNotContain('?', clean);
     }
+
+    [Fact]
+    public async Task Wallhaven_maps_categories_filters_sfw_and_skips_animated_only()
+    {
+        Uri? capturedUri = null;
+        var handler = new StubHandler((req, _) =>
+        {
+            capturedUri = req.RequestUri;
+            return JsonResponse("""
+            {
+              "data": [
+                {
+                  "id": "wh-anime-1",
+                  "url": "https://wallhaven.cc/w/wh-anime-1",
+                  "purity": "sfw",
+                  "category": "anime",
+                  "dimension_x": 3840,
+                  "dimension_y": 2160,
+                  "file_type": "image/png",
+                  "path": "https://w.wallhaven.cc/full/wh/wallhaven-wh-anime-1.png",
+                  "thumbs": { "large": "https://th.wallhaven.cc/lg/wh/wh-anime-1.jpg" }
+                },
+                {
+                  "id": "wh-skip",
+                  "purity": "sketchy",
+                  "category": "anime",
+                  "path": "https://w.wallhaven.cc/full/wh/skip.jpg"
+                }
+              ]
+            }
+            """);
+        });
+
+        using var http = new HttpClient(handler);
+        var provider = new WallhavenProvider(http);
+
+        // Animated-only filter skips Wallhaven (stills only).
+        var anim = await provider.SearchAsync(new ContentSearchQuery("anime", ContentMediaFilter.Animated), TestContext.Current.CancellationToken);
+        Assert.Empty(anim.Items);
+        Assert.Null(capturedUri);
+
+        // Anime category queries categories=010, purity=100, widescreen >=1080p, toplist.
+        var res = await provider.SearchAsync(new ContentSearchQuery("anime"), TestContext.Current.CancellationToken);
+        Assert.NotNull(capturedUri);
+        Assert.Contains("categories=010", capturedUri.Query);
+        Assert.Contains("purity=100", capturedUri.Query);
+        Assert.Contains("atleast=1920x1080", capturedUri.Query);
+        Assert.Contains("sorting=toplist", capturedUri.Query);
+
+        var item = Assert.Single(res.Items);
+        Assert.Equal("wh-anime-1", item.Id);
+        Assert.Equal(".png", item.FileExtension);
+        Assert.Equal((3840, 2160), (item.Width, item.Height));
+        Assert.Equal("https://th.wallhaven.cc/lg/wh/wh-anime-1.jpg", item.ThumbnailUrl);
+    }
+
+    [Fact]
+    public async Task Workshop_loads_remote_filters_tags_and_falls_back_to_local_file()
+    {
+        const string catalogJson = """
+        {
+          "schema": 1,
+          "items": [
+            {
+              "id": "ws-vid-1",
+              "title": "Earth Orbit Loop",
+              "author": "NASA",
+              "category": "space",
+              "tags": ["earth", "animated", "popular"],
+              "kind": "Video",
+              "isAnimated": true,
+              "downloadUrl": "http://example.com/earth loop.mp4",
+              "thumbnailUrl": "https://example.com/earth.jpg",
+              "width": 1920,
+              "height": 1080,
+              "license": "Public-Domain",
+              "fileExtension": ".mp4"
+            },
+            {
+              "id": "ws-img-1",
+              "title": "Night Car",
+              "author": "Creator",
+              "category": "cars",
+              "tags": ["car", "autos"],
+              "kind": "Image",
+              "isAnimated": false,
+              "downloadUrl": "https://example.com/car.jpg",
+              "width": 3840,
+              "height": 2160,
+              "license": "CC0-1.0",
+              "fileExtension": ".jpg"
+            }
+          ]
+        }
+        """;
+
+        var localFile = Path.Combine(_dir, "workshop.json");
+        await File.WriteAllTextAsync(localFile, catalogJson, TestContext.Current.CancellationToken);
+
+        // Remote failure -> falls back cleanly to local bundled catalog file.
+        var offlineHandler = new StubHandler((_, _) => throw new HttpRequestException("offline"));
+        using var http = new HttpClient(offlineHandler);
+        var provider = new WorkshopCatalogProvider(http, "https://example.invalid/workshop.json", localFile);
+
+        var animOnly = await provider.SearchAsync(new ContentSearchQuery("popular", ContentMediaFilter.Animated), TestContext.Current.CancellationToken);
+        var vid = Assert.Single(animOnly.Items);
+        Assert.Equal("ws-vid-1", vid.Id);
+        Assert.Equal("https://example.com/earth%20loop.mp4", vid.DownloadUrl);
+        Assert.NotNull(animOnly.Warning);
+
+        var cars = await provider.SearchAsync(new ContentSearchQuery("autos"), TestContext.Current.CancellationToken);
+        var car = Assert.Single(cars.Items);
+        Assert.Equal("ws-img-1", car.Id);
+    }
 }

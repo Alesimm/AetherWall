@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "items": [
+    {
+      "id": "earth-4k-expedition65",
+      "title": "Earth from Space 4K",
+      "author": "NASA / ISS",
+      "category": "space",
+      "tags": ["earth", "space", "orbit", "4k", "animated", "popular", "tierra", "espacio"],
+      "kind": "Video",
+      "isAnimated": true,
+      "downloadUrl": "https://images-assets.nasa.gov/video/jsc2022m000172_Earth_in_4K_Expedition_65_Edition/jsc2022m000172_Earth_in_4K_Expedition_65_Edition~medium.mp4",
+      "thumbnailUrl": "https://images-assets.nasa.gov/video/jsc2022m000172_Earth_in_4K_Expedition_65_Edition/jsc2022m000172_Earth_in_4K_Expedition_65_Edition~thumb.jpg",
+      "pageUrl": "https://images.nasa.gov/details/jsc2022m000172_Earth_in_4K_Expedition_65_Edition",
+      "width": 1920,
+      "height": 1080,
+      "license": "Public-Domain",
+      "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "fileExtension": ".mp4"
+    },
+    {
+      "id": "sdo-solar-year7",
+      "title": "Solar Dynamics Observatory",
+      "author": "NASA / SDO",
+      "category": "space",
+      "tags": ["sun", "space", "solar", "dark", "animated", "popular", "sol", "espacio"],
+      "kind": "Video",
+      "isAnimated": true,
+      "downloadUrl": "https://images-assets.nasa.gov/video/GSFC_20170211_SDO_m12500_Year7/GSFC_20170211_SDO_m12500_Year7~medium.mp4",
+      "thumbnailUrl": "https://images-assets.nasa.gov/video/GSFC_20170211_SDO_m12500_Year7/GSFC_20170211_SDO_m12500_Year7~thumb.jpg",
+      "pageUrl": "https://images.nasa.gov/details/GSFC_20170211_SDO_m12500_Year7",
+      "width": 1920,
+      "height": 1080,
+      "license": "Public-Domain",
+      "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "fileExtension": ".mp4"
+    },
+    {
+      "id": "trifid-nebula-hubble",
+      "title": "Trifid Nebula",
+      "author": "NASA / Hubble",
+      "category": "space",
+      "tags": ["nebula", "space", "stars", "cosmic", "animated", "popular", "nebulosa", "espacio"],
+      "kind": "Video",
+      "isAnimated": true,
+      "downloadUrl": "https://images-assets.nasa.gov/video/ksc_061404_t-nebula/ksc_061404_t-nebula~medium.mp4",
+      "thumbnailUrl": "https://images-assets.nasa.gov/video/ksc_061404_t-nebula/ksc_061404_t-nebula~thumb.jpg",
+      "pageUrl": "https://images.nasa.gov/details/ksc_061404_t-nebula",
+      "width": 1280,
+      "height": 720,
+      "license": "Public-Domain",
+      "licenseUrl": "https://www.nasa.gov/nasa-brand-center/images-and-media/",
+      "fileExtension": ".mp4"
+    }
+  ]
+}
