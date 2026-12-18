@@ -4,6 +4,18 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.4.0-alpha] - 2026-12-18
+Hito M6 (Buscador y descargas de fondos con licencia verificable).
+
+### Added
+- **Buscador integrado «Descubrir» (`ContentProviders.cs`, `RemoteWallpaperItem.cs`, `DiscoverView`)**: búsqueda unificada sin claves API en **NASA** (imágenes y vídeos MP4), **Openverse** (imágenes CC/PD, `mature=false`) y **Wikimedia Commons** (imágenes, GIF animados y vídeos WebM/OGV). Filtros por fuente y tipo (`Todo`, `Imágenes`, `Animados / Vídeo`), chips de sugerencias rápidas y aislamiento de fallos por proveedor. ADR-0009.
+- **Gestor de descargas resiliente (`WallpaperDownloader`)**: progreso en vivo, cancelación, reanudación HTTP `Range` sobre `.part`, reintentos automáticos con *backoff*, deduplicación por SHA-256 y guardado automático de procedencia, autor y licencia SPDX en `.attribution.json` junto a cada archivo en `%LOCALAPPDATA%\AetherWall\library\downloads`. Añade automáticamente a la biblioteca SQLite y permite aplicar en un clic.
+- **Icono de bandeja generado con Nano Banana (`AetherWallTray.ico`, Opción 1)**: luna creciente marfil con contorno negro grueso e insignia roja con la **A** (con transparencia real por *flood fill* conectado a bordes).
+- **Suite de pruebas `ContentProviderTests`**: pruebas deterministas con `HttpMessageHandler` simulado para proveedores, agregador, reintentos, reanudación HTTP `Range`, deduplicación SHA-256 y atribución SPDX.
+
+### Fixed
+- **Recuadro cuadrado de *hover* en tarjetas (`MainWindow.xaml`)**: reemplazada la plantilla por defecto de `GridViewItem` por un `ContentPresenter` limpio en Biblioteca y Descubrir.
+
 ## [0.3.1-alpha] - 2026-12-18
 ### Fixed
 - **Icono de la bandeja y logo de la barra lateral no aparecían en la versión instalada**: los archivos `AetherWallTray.ico` y `AetherWallMark.png` no se copiaban al publicar (`Assets\` quedaba vacío). Ahora se incluyen en la salida y el logo se carga desde disco.
