@@ -13,13 +13,15 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Media.Core;
+using Windows.Media.Playback;
 using Windows.Storage;
 using Windows.Storage.FileProperties;
 using Windows.Storage.Pickers;
 
 namespace AetherWall.App;
 
-public sealed partial class MainWindow : Window
+public sealed partial class MainWindow : Window, IDisposable
 {
     public const string WindowTitle = "AetherWall";
 
@@ -50,7 +52,6 @@ public sealed partial class MainWindow : Window
         new("Todas", null),
         new("Workshop", "workshop"),
         new("Wallhaven", "wallhaven"),
-        new("NASA Vídeos", "nasa"),
     ];
 
     private static readonly Choice<ContentMediaFilter>[] DiscoverFilterChoices =
@@ -71,8 +72,14 @@ public sealed partial class MainWindow : Window
     private readonly JsonStore<AppState> _stateStore = Stores.State();
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromHours(6) };
+    private readonly DispatcherTimer _hoverPreviewTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly UpdateService _updates = new();
     private CancellationTokenSource? _discoverCts;
+    private ContentPresenter? _pendingPreviewHost;
+    private ContentPresenter? _activePreviewHost;
+    private string? _pendingPreviewUri;
+    private MediaPlayer? _hoverPlayer;
+    private MediaPlayerElement? _hoverPlayerElement;
     private string _activeDiscoverCategory = "popular";
     private bool _discoverLoadedOnce;
     private bool _syncingDiscoverFilters;
@@ -105,7 +112,6 @@ public sealed partial class MainWindow : Window
         [
             new WorkshopCatalogProvider(_contentHttp),
             new WallhavenProvider(_contentHttp),
-            new NasaMediaProvider(_contentHttp),
         ]);
         _downloader = new WallpaperDownloader(_contentHttp);
 
@@ -152,13 +158,21 @@ public sealed partial class MainWindow : Window
         _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync(silent: true);
         _updateTimer.Start();
 
-        Closed += (_, _) =>
-        {
-            _statusTimer.Stop();
-            _updateTimer.Stop();
-        };
+        _hoverPreviewTimer.Tick += (_, _) => StartActiveHoverPreview();
+
+        Closed += (_, _) => Dispose();
 
         _ = CheckForUpdatesAsync(silent: true);
+    }
+
+    public void Dispose()
+    {
+        _statusTimer.Stop();
+        _updateTimer.Stop();
+        StopHoverPreview();
+        _hoverPlayer?.Dispose();
+        _hoverPlayer = null;
+        _hoverPlayerElement = null;
     }
 
     private MonitorInfo? SelectedSingleMonitor =>
@@ -1074,6 +1088,162 @@ public sealed partial class MainWindow : Window
         };
     }
 
+    // ---- card hover glow & 2-second inline video preview ----------------------------------
+
+    private void OnLocalCardPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is not Grid grid)
+        {
+            return;
+        }
+
+        AnimateCardGlow(grid, visible: true);
+        if (grid.DataContext is WallpaperItem { Kind: WallpaperKind.Video } card && File.Exists(card.Path))
+        {
+            ScheduleHoverPreview(grid, new Uri(card.Path).AbsoluteUri);
+        }
+    }
+
+    private void OnRemoteCardPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is not Grid grid)
+        {
+            return;
+        }
+
+        AnimateCardGlow(grid, visible: true);
+        if (grid.DataContext is RemoteWallpaperItem { Remote: { Kind: WallpaperKind.Video, DownloadUrl.Length: > 0 } remote })
+        {
+            ScheduleHoverPreview(grid, remote.DownloadUrl);
+        }
+    }
+
+    private void OnCardPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is Grid grid)
+        {
+            AnimateCardGlow(grid, visible: false);
+        }
+
+        StopHoverPreview();
+    }
+
+    private void ScheduleHoverPreview(Grid cardGrid, string uri)
+    {
+        StopHoverPreview();
+        var host = FindChildByTag<ContentPresenter>(cardGrid, "PreviewHost");
+        if (host is null)
+        {
+            return;
+        }
+
+        _pendingPreviewHost = host;
+        _pendingPreviewUri = uri;
+        _hoverPreviewTimer.Start();
+    }
+
+    private void StartActiveHoverPreview()
+    {
+        _hoverPreviewTimer.Stop();
+        if (_pendingPreviewHost is not { } host || string.IsNullOrEmpty(_pendingPreviewUri))
+        {
+            return;
+        }
+
+        try
+        {
+            if (_hoverPlayer is null)
+            {
+                _hoverPlayer = new MediaPlayer
+                {
+                    IsMuted = true,
+                    IsLoopingEnabled = true,
+                    AutoPlay = true,
+                };
+                _hoverPlayerElement = new MediaPlayerElement
+                {
+                    AreTransportControlsEnabled = false,
+                    Stretch = Stretch.UniformToFill,
+                    IsHitTestVisible = false,
+                };
+                _hoverPlayerElement.SetMediaPlayer(_hoverPlayer);
+            }
+
+            if (_activePreviewHost is not null && !ReferenceEquals(_activePreviewHost, host))
+            {
+                _activePreviewHost.Content = null;
+            }
+
+            _hoverPlayer.Source = MediaSource.CreateFromUri(new Uri(_pendingPreviewUri));
+            host.Content = _hoverPlayerElement;
+            _activePreviewHost = host;
+        }
+        catch (Exception ex) when (ex is UriFormatException or COMException or InvalidOperationException)
+        {
+            Log.Warn($"Hover preview skipped: {ex.Message}");
+            StopHoverPreview();
+        }
+    }
+
+    private void StopHoverPreview()
+    {
+        _hoverPreviewTimer.Stop();
+        _pendingPreviewHost = null;
+        _pendingPreviewUri = null;
+
+        if (_activePreviewHost is not null)
+        {
+            _activePreviewHost.Content = null;
+            _activePreviewHost = null;
+        }
+
+        if (_hoverPlayer is not null)
+        {
+            try
+            {
+                _hoverPlayer.Pause();
+                _hoverPlayer.Source = null;
+            }
+            catch (Exception ex) when (ex is COMException or ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    private static void AnimateCardGlow(Grid cardGrid, bool visible)
+    {
+        var glow = FindChildByTag<Border>(cardGrid, "HoverGlow");
+        if (glow is null)
+        {
+            return;
+        }
+
+        var sb = new Storyboard();
+        var anim = new DoubleAnimation
+        {
+            To = visible ? 1.0 : 0.0,
+            Duration = TimeSpan.FromMilliseconds(visible ? 140 : 180),
+            EasingFunction = new CubicEase { EasingMode = visible ? EasingMode.EaseOut : EasingMode.EaseIn },
+        };
+        Storyboard.SetTarget(anim, glow);
+        Storyboard.SetTargetProperty(anim, "Opacity");
+        sb.Children.Add(anim);
+        sb.Begin();
+    }
+
+    private static T? FindChildByTag<T>(Panel panel, string tag) where T : FrameworkElement
+    {
+        foreach (var child in panel.Children)
+        {
+            if (child is T typed && string.Equals(typed.Tag as string, tag, StringComparison.Ordinal))
+            {
+                return typed;
+            }
+        }
+
+        return null;
+    }
+
     // ---- online discover / workshop (M6+) -------------------------------------------------
 
     private async void OnDiscoverSearchClick(object sender, RoutedEventArgs e)
@@ -1144,7 +1314,7 @@ public sealed partial class MainWindow : Window
         var idleFg = (Brush)Application.Current.Resources["StudioBodyBrush"];
         var idleBorder = (Brush)Application.Current.Resources["StudioBorderBrush"];
 
-        Button[] chips = [CatPopular, CatAnimated, CatAnime, CatCars, CatCyberpunk, CatSpace, CatMinimal, CatNature];
+        Button[] chips = [CatPopular, CatAnimated, CatAnime, CatCars, CatRetro, CatCyberpunk, CatNature, CatMinimal, CatSpace];
         foreach (var chip in chips)
         {
             var isSelected = string.Equals(chip.Tag as string, _activeDiscoverCategory, StringComparison.OrdinalIgnoreCase);
@@ -1200,6 +1370,10 @@ public sealed partial class MainWindow : Window
                     {
                     }
                 }
+                else if (remote.Kind == WallpaperKind.Video && !string.IsNullOrEmpty(remote.DownloadUrl))
+                {
+                    _ = LoadRemoteVideoThumbnailAsync(card, remote.DownloadUrl);
+                }
 
                 _discoverItems.Add(card);
             }
@@ -1224,6 +1398,21 @@ public sealed partial class MainWindow : Window
                 DiscoverLoadingRing.Visibility = Visibility.Collapsed;
                 DiscoverSearchButton.IsEnabled = true;
             }
+        }
+    }
+
+    private static async Task LoadRemoteVideoThumbnailAsync(RemoteWallpaperItem card, string videoUrl)
+    {
+        try
+        {
+            var cachedPng = await VideoThumbnailer.GetOrCreateAsync(videoUrl);
+            if (!string.IsNullOrEmpty(cachedPng) && File.Exists(cachedPng))
+            {
+                card.Thumbnail = new BitmapImage(new Uri(cachedPng));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException)
+        {
         }
     }
 

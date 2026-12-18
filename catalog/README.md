@@ -16,18 +16,23 @@ Si no hay conexión, usa automáticamente la copia local incluida con la app.
      "id": "mi-fondo-01",
      "title": "Nombre corto",
      "author": "Autor",
-     "category": "anime | cars | cyberpunk | space | nature | minimal",
+     "category": "anime | cars | retro | cyberpunk | space | nature | minimal | fantasy | scifi | city",
      "tags": ["anime", "night", "loop", "animated"],
      "kind": "Video | Image | Web",
      "isAnimated": true,
      "downloadUrl": "https://.../archivo.mp4",
-     "thumbnailUrl": "https://.../preview.jpg",
+     "thumbnailUrl": null,
      "pageUrl": "https://.../pagina-original",
      "width": 1920,
      "height": 1080,
-     "license": "CC0-1.0",
+     "license": "MIT | CC0-1.0",
      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
      "fileExtension": ".mp4"
    }
    ```
+   Si `thumbnailUrl` es `null` en un vídeo, la app extrae y almacena automáticamente un fotograma real de vista previa en caché con `libmpv`.
+
+## Fuentes incluidas actualmente (`v0.6.0-alpha`)
+- 14 vídeos animados MP4 (`1920×1080`) con licencia **MIT** desde [`javiermmdev/livewallpapers-pro`](https://github.com/javiermmdev/livewallpapers-pro) cubriendo autos (BMW M4, Nissan GT-R R34, Mazda RX-7), anime (One Piece Gear 5, Girl with Dog), retro/pixel (Minecraft Snowy Campfire), cyberpunk, paisajes (Rainy Forest, Urban Life Street), fantasía, sci-fi y espacio.
+- Se retiraron las entradas de NASA por petición del proyecto.
 3. Abre un Pull Request. Al fusionarse en `main`, **todas las apps instaladas verán el nuevo fondo inmediatamente** sin necesidad de publicar una nueva versión de AetherWall.

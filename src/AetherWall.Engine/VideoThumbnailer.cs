@@ -20,8 +20,8 @@ public static class VideoThumbnailer
     private static readonly uint[] CrcTable = BuildCrcTable();
 
     /// <summary>
-    /// Returns the path to a cached PNG thumbnail for <paramref name="videoPath"/>, generating it with
-    /// libmpv if needed. Returns <c>null</c> if libmpv is unavailable or decoding fails.
+    /// Returns the path to a cached PNG thumbnail for <paramref name="videoPath"/> (local file or HTTPS URL),
+    /// generating it with libmpv if needed. Returns <c>null</c> if libmpv is unavailable or decoding fails.
     /// </summary>
     public static async Task<string?> GetOrCreateAsync(
         string videoPath,
@@ -30,13 +30,20 @@ public static class VideoThumbnailer
         int height = DefaultHeight,
         CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath) || !MpvVideoPlayer.IsAvailable)
+        if (string.IsNullOrWhiteSpace(videoPath))
+        {
+            return null;
+        }
+
+        var trimmed = videoPath.Trim();
+        var isRemote = IsRemoteUrl(trimmed);
+        if ((!isRemote && !File.Exists(trimmed)) || !MpvVideoPlayer.IsAvailable)
         {
             return null;
         }
 
         var dir = cacheDir ?? AppPaths.ThumbnailsDir;
-        var cachePath = GetCachePath(videoPath, dir);
+        var cachePath = GetCachePath(trimmed, dir);
         if (cachePath is null)
         {
             return null;
@@ -55,8 +62,9 @@ public static class VideoThumbnailer
                 return cachePath;
             }
 
+            var timeoutMs = isRemote ? 8000 : 4500;
             var captured = await Task.Run(
-                () => MpvVideoPlayer.CaptureFrameBgra(videoPath, width, height, out var bgra) ? bgra : null,
+                () => MpvVideoPlayer.CaptureFrameBgra(trimmed, width, height, out var bgra, timeoutMs) ? bgra : null,
                 ct).ConfigureAwait(false);
             if (captured is null)
             {
@@ -100,17 +108,34 @@ public static class VideoThumbnailer
         }
     }
 
+    private static bool IsRemoteUrl(string path)
+    {
+        var trimmed = path.AsSpan().Trim();
+        return trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
+    }
+
     internal static string? GetCachePath(string videoPath, string cacheDir)
     {
         try
         {
-            var info = new FileInfo(videoPath);
-            if (!info.Exists)
+            var trimmed = videoPath.Trim();
+            string key;
+            if (IsRemoteUrl(trimmed))
             {
-                return null;
+                key = "REMOTE|" + trimmed;
+            }
+            else
+            {
+                var info = new FileInfo(trimmed);
+                if (!info.Exists)
+                {
+                    return null;
+                }
+
+                key = $"{Path.GetFullPath(trimmed).ToUpperInvariant()}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
             }
 
-            var key = $"{Path.GetFullPath(videoPath).ToUpperInvariant()}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
             var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
             return Path.Combine(cacheDir, hash[..24] + ".png");
         }

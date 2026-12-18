@@ -402,4 +402,17 @@ public sealed class ContentProviderTests : IDisposable
         var car = Assert.Single(cars.Items);
         Assert.Equal("ws-img-1", car.Id);
     }
+
+    [Fact]
+    public void Wallhaven_maps_retro_paisajes_and_space_queries()
+    {
+        var (retroCat, retroQuery, retroSort) = WallhavenProvider.MapQuery("retro");
+        Assert.Equal(("110", "retro synthwave", "toplist"), (retroCat, retroQuery, retroSort));
+
+        var (landCat, landQuery, landSort) = WallhavenProvider.MapQuery("paisajes");
+        Assert.Equal(("100", "landscape nature", "toplist"), (landCat, landQuery, landSort));
+
+        var (spaceCat, spaceQuery, spaceSort) = WallhavenProvider.MapQuery("space");
+        Assert.Equal(("100", "space galaxy", "toplist"), (spaceCat, spaceQuery, spaceSort));
+    }
 }

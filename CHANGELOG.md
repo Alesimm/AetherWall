@@ -4,6 +4,19 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.6.0-alpha] - 2026-12-18
+Catálogo animado ampliado (sin NASA), vista previa de vídeo al pasar el ratón y resaltado redondeado de tarjetas.
+
+### Added
+- **14 fondos animados MP4 con licencia MIT en el Workshop (`catalog/workshop.json`)**: reemplazados los vídeos de NASA por loops de escritorio (`1920×1080`) de [`javiermmdev/livewallpapers-pro`](https://github.com/javiermmdev/livewallpapers-pro) en **Autos** (BMW M4, Nissan GT-R R34, Mazda RX-7), **Anime** (One Piece Gear 5, Girl with Dog), **Retro** (Minecraft Snowy Campfire), **Cyberpunk**, **Paisajes** (Rainy Forest, Urban Life Street), **Fantasía**, **Sci-fi** y **Espacio**.
+- **Vista previa de vídeo tras 2 segundos al pasar el ratón**: en tarjetas de vídeo locales (**Biblioteca**) y remotas (**Descubrir**), un único `MediaPlayer` silenciado en bucle muestra el movimiento dentro de la propia miniatura y se detiene al retirar el cursor.
+- **Miniaturas automáticas de vídeos remotos con `libmpv`**: `MpvVideoPlayer.CaptureFrameBgra` y `VideoThumbnailer` aceptan ahora URLs HTTPS (caché SHA-256 con prefijo `REMOTE|`, límite de 2 decodificaciones simultáneas y *timeout* de 8 s) para extraer fotogramas reales de los fondos del Workshop sin miniatura separada.
+- **Categorías `Retro` y `Paisajes` en Descubrir**: nuevo chip `Retro` (`retro synthwave`) y renombrado `Naturaleza` → `Paisajes` en `MainWindow.xaml` y `WallhavenProvider.MapQuery`.
+
+### Changed
+- **Resaltado redondeado al pasar el ratón**: cada tarjeta en **Biblioteca** y **Descubrir** ilumina únicamente su miniatura con un borde y brillo coral sutil (`CornerRadius="12"`, animación `Opacity` de `140/180 ms`).
+- **Retirado NASA de Descubrir**: eliminada la fuente **NASA Vídeos** de `DiscoverProviderChoices` y del agregador por defecto (`Workshop` y `Wallhaven` quedan activos).
+
 ## [0.5.0-alpha] - 2026-12-18
 AetherWall Workshop + Wallhaven SFW en **Descubrir** con carga automática de recomendados.
 
