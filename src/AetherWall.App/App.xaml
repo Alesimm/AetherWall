@@ -10,26 +10,30 @@
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- AetherWall studio palette: matte charcoal, warm ivory ink, muted terracotta hanko accent. -->
-            <Color x:Key="SystemAccentColor">#C24D3A</Color>
-            <Color x:Key="SystemAccentColorLight1">#CF5D4A</Color>
-            <Color x:Key="SystemAccentColorLight2">#DC7463</Color>
-            <Color x:Key="SystemAccentColorLight3">#E89789</Color>
-            <Color x:Key="SystemAccentColorDark1">#AA4130</Color>
-            <Color x:Key="SystemAccentColorDark2">#8F3527</Color>
-            <Color x:Key="SystemAccentColorDark3">#73291E</Color>
+            <!-- Editorial obsidian & warm peach palette matching the approved AetherWall UI design. -->
+            <Color x:Key="SystemAccentColor">#F5BBA1</Color>
+            <Color x:Key="SystemAccentColorLight1">#F7C7B2</Color>
+            <Color x:Key="SystemAccentColorLight2">#FAD5C5</Color>
+            <Color x:Key="SystemAccentColorLight3">#FCE5DB</Color>
+            <Color x:Key="SystemAccentColorDark1">#E6A68A</Color>
+            <Color x:Key="SystemAccentColorDark2">#D39174</Color>
+            <Color x:Key="SystemAccentColorDark3">#B8785C</Color>
 
-            <SolidColorBrush x:Key="StudioBgBrush" Color="#0E1012" />
-            <SolidColorBrush x:Key="StudioSidebarBrush" Color="#131518" />
-            <SolidColorBrush x:Key="StudioCardBrush" Color="#181B1F" />
-            <SolidColorBrush x:Key="StudioElevatedBrush" Color="#20242A" />
-            <SolidColorBrush x:Key="StudioBorderBrush" Color="#252930" />
-            <SolidColorBrush x:Key="StudioInkBrush" Color="#EAE6DC" />
-            <SolidColorBrush x:Key="StudioMutedBrush" Color="#8D949E" />
-            <SolidColorBrush x:Key="StudioSubtleBrush" Color="#5F6670" />
-            <SolidColorBrush x:Key="StudioAccentBrush" Color="#C24D3A" />
-            <SolidColorBrush x:Key="StudioAccentSoftBrush" Color="#241614" />
-            <SolidColorBrush x:Key="StudioAccentBorderBrush" Color="#5C2820" />
+            <SolidColorBrush x:Key="StudioBgBrush" Color="#0D0F13" />
+            <SolidColorBrush x:Key="StudioSurfaceBrush" Color="#13161C" />
+            <SolidColorBrush x:Key="StudioCardBrush" Color="#161920" />
+            <SolidColorBrush x:Key="StudioElevatedBrush" Color="#1D212A" />
+            <SolidColorBrush x:Key="StudioBorderBrush" Color="#232731" />
+            <SolidColorBrush x:Key="StudioInkBrush" Color="#F2F0EC" />
+            <SolidColorBrush x:Key="StudioBodyBrush" Color="#C8CDD6" />
+            <SolidColorBrush x:Key="StudioMutedBrush" Color="#888E99" />
+            <SolidColorBrush x:Key="StudioSubtleBrush" Color="#5B616D" />
+            <SolidColorBrush x:Key="StudioAccentBrush" Color="#F5BBA1" />
+            <SolidColorBrush x:Key="StudioAccentTextBrush" Color="#141518" />
+            <SolidColorBrush x:Key="StudioAccentSoftBrush" Color="#221916" />
+            <SolidColorBrush x:Key="StudioAccentBorderBrush" Color="#593B30" />
+
+            <FontFamily x:Key="StudioSerifFont">Georgia</FontFamily>
         </ResourceDictionary>
     </Application.Resources>
 </Application>
