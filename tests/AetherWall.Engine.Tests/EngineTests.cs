@@ -659,3 +659,43 @@ public sealed class MpvFallbackTests
         Assert.True(MpvVideoPlayer.SmokeTestRenderContext());
     }
 }
+
+public sealed class VideoThumbnailerTests : TempFolderTests
+{
+    [Fact]
+    public async Task Png_encoder_writes_valid_png_decoded_by_wic()
+    {
+        // 4x2 BGRA buffer: solid terracotta-red (B=58, G=77, R=194, A=255).
+        var bgra = new byte[4 * 2 * 4];
+        for (var i = 0; i < bgra.Length; i += 4)
+        {
+            bgra[i] = 58;
+            bgra[i + 1] = 77;
+            bgra[i + 2] = 194;
+            bgra[i + 3] = 255;
+        }
+
+        var png = Path.Combine(Dir, "thumb.png");
+        VideoThumbnailer.WriteRgbPngFromBgra(png, bgra, 4, 2);
+
+        var loaded = await StillImage.DecodeAsync(png, 4, 2, FitMode.Fill);
+        Assert.Equal(4 * 2 * 4, loaded.Length);
+        Assert.Equal(new Bgra(58, 77, 194, 255), Bgra.At(loaded, 4, 0, 0));
+    }
+
+    [Fact]
+    public void Cache_key_is_deterministic_and_invalidates_on_file_change()
+    {
+        var sample = Path.Combine(Dir, "clip.mp4");
+        File.WriteAllText(sample, "v1");
+        var first = VideoThumbnailer.GetCachePath(sample, Dir);
+        var second = VideoThumbnailer.GetCachePath(sample, Dir);
+
+        Assert.NotNull(first);
+        Assert.Equal(first, second);
+
+        File.WriteAllText(sample, "v2-longer");
+        var third = VideoThumbnailer.GetCachePath(sample, Dir);
+        Assert.NotEqual(first, third);
+    }
+}

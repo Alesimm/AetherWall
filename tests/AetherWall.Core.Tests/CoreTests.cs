@@ -865,4 +865,16 @@ public sealed class UpdateConfigTests
         var formatted = UpdateConfig.FormatDisplayVersion(info, new Version(0, 1, 0, 0));
         Assert.Equal(expected, formatted);
     }
+
+    [Theory]
+    [InlineData("v0.2.0-alpha", "v0.1.0-alpha", true)]
+    [InlineData("v0.2.0", "v0.2.0-alpha", true)]
+    [InlineData("v0.2.0-beta", "v0.2.0-alpha", true)]
+    [InlineData("v0.1.0-alpha", "v0.1.0-alpha", false)]
+    [InlineData("v0.1.0-alpha", "v0.2.0-alpha", false)]
+    [InlineData("v0.2.0-alpha", "v0.2.0", false)]
+    public void Compares_semver_tags_correctly(string candidate, string current, bool expectedNewer)
+    {
+        Assert.Equal(expectedNewer, UpdateConfig.IsNewerVersion(candidate, current));
+    }
 }

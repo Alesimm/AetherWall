@@ -1,4 +1,7 @@
+using System.Diagnostics;
+using System.Net.Http.Headers;
 using System.Reflection;
+using System.Text.Json;
 using AetherWall.Core;
 using AetherWall.Engine;
 using Velopack;
@@ -8,7 +11,6 @@ namespace AetherWall.App;
 
 internal enum UpdateCheckStatus
 {
-    PortableMode,
     UpToDate,
     UpdateAvailable,
     Error,
@@ -18,24 +20,30 @@ internal sealed record UpdateCheckResult(
     UpdateCheckStatus Status,
     string Message,
     string? TargetVersion = null,
-    UpdateInfo? UpdateInfo = null);
+    UpdateInfo? VelopackInfo = null,
+    string? PortableInstallerUrl = null,
+    string? ReleasePageUrl = null);
 
 /// <summary>
-/// Wraps Velopack's <see cref="UpdateManager"/> so the UI can check, download, and apply delta updates
-/// cleanly without breaking portable single-file builds (ADR-0007).
+/// Checks, downloads, and applies AetherWall updates seamlessly in both Velopack-installed mode
+/// (delta updates + automatic restart) and portable mode (GitHub Releases API check + one-click installer).
 /// </summary>
 internal sealed class UpdateService
 {
+    private const string GitHubReleasesApi = "https://api.github.com/repos/Alesimm/AetherWall/releases?per_page=5";
+    private static readonly HttpClient Http = CreateHttpClient();
+
     private readonly UpdateManager _manager;
+    private readonly UpdateFeedSpec _spec;
 
     public UpdateService()
     {
-        var spec = UpdateConfig.Resolve();
-        IUpdateSource source = spec.Kind switch
+        _spec = UpdateConfig.Resolve();
+        IUpdateSource source = _spec.Kind switch
         {
-            UpdateSourceKind.Url => new SimpleWebSource(spec.Location),
-            UpdateSourceKind.LocalDirectory => new SimpleFileSource(new DirectoryInfo(spec.Location)),
-            _ => new GithubSource(spec.Location, spec.AccessToken, spec.IncludePrereleases),
+            UpdateSourceKind.Url => new SimpleWebSource(_spec.Location),
+            UpdateSourceKind.LocalDirectory => new SimpleFileSource(new DirectoryInfo(_spec.Location)),
+            _ => new GithubSource(_spec.Location, _spec.AccessToken, _spec.IncludePrereleases),
         };
         _manager = new UpdateManager(source);
     }
@@ -46,13 +54,46 @@ internal sealed class UpdateService
 
     public async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
     {
-        if (!IsInstalled)
+        if (IsInstalled)
         {
-            return new UpdateCheckResult(
-                UpdateCheckStatus.PortableMode,
-                "Modo portable · usa el instalador para activar actualizaciones automáticas.");
+            return await CheckViaVelopackAsync(ct).ConfigureAwait(false);
         }
 
+        return await CheckPortableViaGitHubAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task DownloadAndApplyAsync(UpdateCheckResult available, Action<int>? onProgress = null, CancellationToken ct = default)
+    {
+        if (available.VelopackInfo is { } vInfo)
+        {
+            await _manager.DownloadUpdatesAsync(vInfo, onProgress, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+
+            StopEngineBestEffort();
+            _manager.ApplyUpdatesAndRestart(vInfo.TargetFullRelease);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(available.PortableInstallerUrl))
+        {
+            var tempSetup = Path.Combine(Path.GetTempPath(), $"AetherWall-Setup-{available.TargetVersion ?? "latest"}.exe");
+            await DownloadFileWithProgressAsync(available.PortableInstallerUrl, tempSetup, onProgress, ct).ConfigureAwait(false);
+            ct.ThrowIfCancellationRequested();
+
+            StopEngineBestEffort();
+            Process.Start(new ProcessStartInfo(tempSetup) { UseShellExecute = true })?.Dispose();
+            Environment.Exit(0);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(available.ReleasePageUrl))
+        {
+            Process.Start(new ProcessStartInfo(available.ReleasePageUrl) { UseShellExecute = true })?.Dispose();
+        }
+    }
+
+    private async Task<UpdateCheckResult> CheckViaVelopackAsync(CancellationToken ct)
+    {
         try
         {
             var info = await _manager.CheckForUpdatesAsync().ConfigureAwait(false);
@@ -60,17 +101,15 @@ internal sealed class UpdateService
 
             if (info is null)
             {
-                return new UpdateCheckResult(
-                    UpdateCheckStatus.UpToDate,
-                    $"Estás en la última versión ({CurrentVersion}).");
+                return new UpdateCheckResult(UpdateCheckStatus.UpToDate, $"Actualizado ({CurrentVersion})");
             }
 
             var target = UpdateConfig.FormatDisplayVersion(info.TargetFullRelease.Version.ToString());
             return new UpdateCheckResult(
                 UpdateCheckStatus.UpdateAvailable,
-                $"Nueva versión disponible: {target}.",
+                $"Nueva versión {target} disponible",
                 target,
-                info);
+                VelopackInfo: info);
         }
         catch (OperationCanceledException)
         {
@@ -78,21 +117,123 @@ internal sealed class UpdateService
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TimeoutException)
         {
-            Log.Error("Update check failed", ex);
-            return new UpdateCheckResult(
-                UpdateCheckStatus.Error,
-                "No se pudo comprobar si hay actualizaciones.");
+            Log.Error("Velopack update check failed", ex);
+            return new UpdateCheckResult(UpdateCheckStatus.Error, "No se pudo comprobar actualizaciones");
         }
     }
 
-    public async Task DownloadAndApplyAsync(UpdateInfo updateInfo, Action<int>? onProgress = null, CancellationToken ct = default)
+    private async Task<UpdateCheckResult> CheckPortableViaGitHubAsync(CancellationToken ct)
     {
-        await _manager.DownloadUpdatesAsync(updateInfo, onProgress, ct).ConfigureAwait(false);
-        ct.ThrowIfCancellationRequested();
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, GitHubReleasesApi);
+            if (!string.IsNullOrEmpty(_spec.AccessToken))
+            {
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _spec.AccessToken);
+            }
 
-        // Shut down the background engine cleanly before Velopack swaps files and restarts the app.
-        StopEngineBestEffort();
-        _manager.ApplyUpdatesAndRestart(updateInfo.TargetFullRelease);
+            using var resp = await Http.SendAsync(req, ct).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                return new UpdateCheckResult(UpdateCheckStatus.Error, "No se pudo comprobar actualizaciones");
+            }
+
+            await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            {
+                return new UpdateCheckResult(UpdateCheckStatus.UpToDate, $"Actualizado ({CurrentVersion})");
+            }
+
+            foreach (var rel in doc.RootElement.EnumerateArray())
+            {
+                if (rel.TryGetProperty("draft", out var draft) && draft.GetBoolean())
+                {
+                    continue;
+                }
+
+                var tag = rel.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() : null;
+                if (string.IsNullOrWhiteSpace(tag) || !UpdateConfig.IsNewerVersion(tag, CurrentVersion))
+                {
+                    continue;
+                }
+
+                string? setupUrl = null;
+                if (rel.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var asset in assets.EnumerateArray())
+                    {
+                        var name = asset.TryGetProperty("name", out var n) ? n.GetString() : null;
+                        if (string.Equals(name, "AetherWall-win-Setup.exe", StringComparison.OrdinalIgnoreCase))
+                        {
+                            setupUrl = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
+                            break;
+                        }
+                    }
+                }
+
+                var htmlUrl = rel.TryGetProperty("html_url", out var h) ? h.GetString() : null;
+                var display = UpdateConfig.FormatDisplayVersion(tag);
+                return new UpdateCheckResult(
+                    UpdateCheckStatus.UpdateAvailable,
+                    $"Nueva versión {display} disponible",
+                    display,
+                    PortableInstallerUrl: setupUrl,
+                    ReleasePageUrl: htmlUrl);
+            }
+
+            return new UpdateCheckResult(UpdateCheckStatus.UpToDate, $"Actualizado ({CurrentVersion})");
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or TaskCanceledException)
+        {
+            Log.Warn($"Portable update check failed: {ex.Message}");
+            return new UpdateCheckResult(UpdateCheckStatus.Error, "No se pudo comprobar actualizaciones");
+        }
+    }
+
+    private static async Task DownloadFileWithProgressAsync(string url, string destination, Action<int>? onProgress, CancellationToken ct)
+    {
+        using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+
+        var total = resp.Content.Headers.ContentLength ?? -1L;
+        await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        await using var dst = File.Create(destination);
+        var buffer = new byte[81920];
+        long readTotal = 0;
+        var lastPct = -1;
+        while (true)
+        {
+            var read = await src.ReadAsync(buffer, ct).ConfigureAwait(false);
+            if (read == 0)
+            {
+                break;
+            }
+
+            await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+            readTotal += read;
+            if (total > 0)
+            {
+                var pct = (int)Math.Clamp((readTotal * 100) / total, 0, 100);
+                if (pct != lastPct)
+                {
+                    lastPct = pct;
+                    onProgress?.Invoke(pct);
+                }
+            }
+        }
+    }
+
+    private static HttpClient CreateHttpClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("AetherWall", "0.2"));
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        return client;
     }
 
     /// <summary>

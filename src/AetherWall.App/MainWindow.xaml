@@ -5,24 +5,25 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:AetherWall.App">
 
-    <Window.SystemBackdrop>
-        <MicaBackdrop Kind="BaseAlt" />
-    </Window.SystemBackdrop>
-
-    <Grid x:Name="Root" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop" Background="Transparent">
+    <Grid
+        x:Name="Root"
+        AllowDrop="True"
+        Background="{StaticResource StudioBgBrush}"
+        DragOver="OnDragOver"
+        Drop="OnDrop">
         <Grid.Resources>
             <MenuFlyout x:Name="ItemMenu">
-                <MenuFlyoutItem Text="Aplicar" Click="OnMenuApplyClick">
+                <MenuFlyoutItem Click="OnMenuApplyClick" Text="Aplicar">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE73E;" />
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
-                <MenuFlyoutItem Text="Mostrar en el Explorador" Click="OnMenuRevealClick">
+                <MenuFlyoutItem Click="OnMenuRevealClick" Text="Mostrar en el Explorador">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE838;" />
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
-                <MenuFlyoutItem x:Name="MenuFavoriteItem" Text="Añadir a favoritos" Click="OnMenuFavoriteClick">
+                <MenuFlyoutItem x:Name="MenuFavoriteItem" Click="OnMenuFavoriteClick" Text="Añadir a favoritos">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE734;" />
                     </MenuFlyoutItem.Icon>
@@ -33,53 +34,73 @@
                     </MenuFlyoutSubItem.Icon>
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator />
-                <MenuFlyoutItem Text="Quitar de la biblioteca" Click="OnMenuRemoveClick">
+                <MenuFlyoutItem Click="OnMenuRemoveClick" Text="Quitar de la biblioteca">
                     <MenuFlyoutItem.Icon>
                         <FontIcon Glyph="&#xE74D;" />
                     </MenuFlyoutItem.Icon>
                 </MenuFlyoutItem>
             </MenuFlyout>
 
+            <Style x:Key="SidebarNavButtonStyle" TargetType="Button">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="HorizontalContentAlignment" Value="Left" />
+                <Setter Property="Padding" Value="12,8" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Foreground" Value="{StaticResource StudioMutedBrush}" />
+            </Style>
+
             <DataTemplate x:Key="WallpaperTemplate" x:DataType="local:WallpaperItem">
                 <Grid
-                    Width="264"
-                    Height="149"
-                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                    CornerRadius="10"
+                    Width="268"
+                    Height="152"
+                    Background="{StaticResource StudioCardBrush}"
+                    BorderBrush="{StaticResource StudioBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
                     RightTapped="OnItemRightTapped"
                     ToolTipService.ToolTip="{x:Bind Path}">
-                    <FontIcon FontSize="28" Glyph="&#xEB9F;" Opacity="0.25" />
+                    <FontIcon FontSize="24" Foreground="{StaticResource StudioSubtleBrush}" Glyph="&#xEB9F;" />
                     <Image
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Source="{x:Bind Thumbnail, Mode=OneWay}"
                         Stretch="UniformToFill" />
-                    <Border VerticalAlignment="Bottom" Padding="12,26,40,10">
+                    <Border VerticalAlignment="Bottom" Padding="10,24,38,9">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Offset="0" Color="#00000000" />
-                                <GradientStop Offset="1" Color="#D0000000" />
+                                <GradientStop Offset="0" Color="#000E1012" />
+                                <GradientStop Offset="1" Color="#E00E1012" />
                             </LinearGradientBrush>
                         </Border.Background>
                         <TextBlock
-                            FontSize="13"
-                            FontWeight="SemiBold"
+                            FontSize="12"
+                            FontWeight="Medium"
+                            Foreground="{StaticResource StudioInkBrush}"
                             Text="{x:Bind Name}"
                             TextTrimming="CharacterEllipsis" />
                     </Border>
                     <Border
                         Margin="8"
-                        Padding="7,2,7,3"
+                        Padding="6,2,6,2"
                         HorizontalAlignment="Left"
                         VerticalAlignment="Top"
-                        Background="#A0000000"
+                        Background="#CC0E1012"
+                        BorderBrush="#33EAE6DC"
+                        BorderThickness="1"
                         CornerRadius="4"
                         Visibility="{x:Bind BadgeVisibility}">
-                        <TextBlock CharacterSpacing="60" FontSize="10" FontWeight="SemiBold" Text="{x:Bind Badge}" />
+                        <TextBlock
+                            CharacterSpacing="60"
+                            FontSize="10"
+                            FontWeight="SemiBold"
+                            Foreground="{StaticResource StudioInkBrush}"
+                            Text="{x:Bind Badge}" />
                     </Border>
                     <Button
-                        Width="30"
-                        Height="30"
+                        Width="28"
+                        Height="28"
                         Margin="5"
                         Padding="0"
                         HorizontalAlignment="Right"
@@ -88,291 +109,577 @@
                         Background="Transparent"
                         BorderThickness="0"
                         Click="OnFavoriteClick"
-                        CornerRadius="15"
+                        CornerRadius="14"
                         Opacity="{x:Bind FavoriteOpacity, Mode=OneWay}"
                         ToolTipService.ToolTip="{x:Bind FavoriteTip, Mode=OneWay}">
-                        <FontIcon FontSize="14" Glyph="{x:Bind FavoriteGlyph, Mode=OneWay}" />
+                        <FontIcon FontSize="13" Foreground="{StaticResource StudioInkBrush}" Glyph="{x:Bind FavoriteGlyph, Mode=OneWay}" />
                     </Button>
                     <Border
-                        BorderBrush="{StaticResource AetherGradientBrush}"
+                        BorderBrush="{StaticResource StudioAccentBrush}"
                         BorderThickness="2"
-                        CornerRadius="10"
+                        CornerRadius="8"
                         Visibility="{x:Bind ActiveVisibility, Mode=OneWay}" />
                     <Border
-                        Width="24"
-                        Height="24"
+                        Width="20"
+                        Height="20"
                         Margin="8"
                         HorizontalAlignment="Right"
                         VerticalAlignment="Top"
-                        Background="{StaticResource AetherGradientBrush}"
-                        CornerRadius="12"
+                        Background="{StaticResource StudioAccentBrush}"
+                        CornerRadius="10"
                         Visibility="{x:Bind ActiveVisibility, Mode=OneWay}">
-                        <FontIcon FontSize="12" Glyph="&#xE73E;" />
+                        <FontIcon FontSize="10" Foreground="{StaticResource StudioInkBrush}" Glyph="&#xE73E;" />
                     </Border>
                 </Grid>
             </DataTemplate>
         </Grid.Resources>
 
-        <Grid.RowDefinitions>
-            <RowDefinition Height="48" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="228" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
 
-        <!--  Title bar  -->
-        <Grid x:Name="AppTitleBar" Grid.Row="0">
-            <StackPanel Margin="18,0,0,0" VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
-                <Border Width="18" Height="18" Background="{StaticResource AetherGradientBrush}" CornerRadius="5">
-                    <Path
-                        Data="M 4.6,12.6 L 9,4.9 L 13.4,12.6"
-                        Stroke="White"
-                        StrokeEndLineCap="Round"
-                        StrokeLineJoin="Round"
-                        StrokeStartLineCap="Round"
-                        StrokeThickness="2" />
-                </Border>
-                <TextBlock VerticalAlignment="Center" Style="{StaticResource CaptionTextBlockStyle}" Text="AetherWall" />
-            </StackPanel>
-        </Grid>
+        <!--  Left Navigation Sidebar  -->
+        <Border
+            Grid.Column="0"
+            Background="{StaticResource StudioSidebarBrush}"
+            BorderBrush="{StaticResource StudioBorderBrush}"
+            BorderThickness="0,0,1,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="48" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
 
-        <!--  Header  -->
-        <Grid Grid.Row="1" Margin="32,10,32,12" ColumnSpacing="12">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <StackPanel Spacing="2">
-                <TextBlock Style="{StaticResource TitleTextBlockStyle}" Text="Biblioteca" />
-                <TextBlock x:Name="SubtitleText" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="" />
-            </StackPanel>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
-                <ComboBox
-                    x:Name="TargetBox"
-                    MinWidth="200"
-                    AutomationProperties.Name="Pantalla de destino"
+                <!--  Brand header  -->
+                <StackPanel
+                    Grid.Row="0"
+                    Margin="16,0,16,0"
                     VerticalAlignment="Center"
-                    DisplayMemberPath="Label"
-                    SelectionChanged="OnTargetChanged"
-                    ToolTipService.ToolTip="Pantalla en la que se aplica el fondo" />
-                <Button VerticalAlignment="Center" Padding="10,7" AutomationProperties.Name="Configuración" ToolTipService.ToolTip="Configuración">
-                    <FontIcon FontSize="16" Glyph="&#xE713;" />
-                    <Button.Flyout>
-                        <Flyout Placement="BottomEdgeAlignedRight">
-                            <StackPanel Width="350" Spacing="14">
-                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Configuración" />
-                                <ToggleSwitch
-                                    x:Name="AutostartSwitch"
-                                    Header="Iniciar con Windows"
-                                    OffContent="No"
-                                    OnContent="Sí, con los fondos elegidos"
-                                    Toggled="OnAutostartToggled" />
+                    Orientation="Horizontal"
+                    Spacing="10">
+                    <Image
+                        Width="22"
+                        Height="22"
+                        Source="ms-appx:///Assets/AetherWallMark.png" />
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        CharacterSpacing="20"
+                        FontSize="14"
+                        FontWeight="SemiBold"
+                        Foreground="{StaticResource StudioInkBrush}"
+                        Text="AetherWall" />
+                </StackPanel>
+
+                <!--  Navigation sections  -->
+                <ScrollViewer Grid.Row="1" Padding="12,8,12,12" VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="18">
+                        <!--  Library filters  -->
+                        <StackPanel Spacing="2">
+                            <TextBlock
+                                Margin="12,0,0,6"
+                                CharacterSpacing="80"
+                                FontSize="10"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource StudioSubtleBrush}"
+                                Text="BIBLIOTECA" />
+                            <Button x:Name="NavAllButton" Click="OnNavFilterClick" Style="{StaticResource SidebarNavButtonStyle}" Tag="all">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <FontIcon FontSize="14" Glyph="&#xE80A;" />
+                                    <TextBlock Text="Todos" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="NavFavoritesButton" Click="OnNavFilterClick" Style="{StaticResource SidebarNavButtonStyle}" Tag="favorites">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <FontIcon FontSize="14" Glyph="&#xE734;" />
+                                    <TextBlock Text="Favoritos" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="NavImagesButton" Click="OnNavFilterClick" Style="{StaticResource SidebarNavButtonStyle}" Tag="images">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <FontIcon FontSize="14" Glyph="&#xEB9F;" />
+                                    <TextBlock Text="Imágenes" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="NavVideosButton" Click="OnNavFilterClick" Style="{StaticResource SidebarNavButtonStyle}" Tag="videos">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <FontIcon FontSize="14" Glyph="&#xE714;" />
+                                    <TextBlock Text="Vídeos" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="NavWebButton" Click="OnNavFilterClick" Style="{StaticResource SidebarNavButtonStyle}" Tag="web">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <FontIcon FontSize="14" Glyph="&#xE774;" />
+                                    <TextBlock Text="Web" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <!--  Collections  -->
+                        <StackPanel Spacing="4">
+                            <Grid Margin="12,0,4,2">
+                                <TextBlock
+                                    VerticalAlignment="Center"
+                                    CharacterSpacing="80"
+                                    FontSize="10"
+                                    FontWeight="SemiBold"
+                                    Foreground="{StaticResource StudioSubtleBrush}"
+                                    Text="COLECCIONES" />
+                                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="2">
+                                    <Button
+                                        x:Name="DeleteCollectionButton"
+                                        Width="24"
+                                        Height="24"
+                                        Padding="0"
+                                        AutomationProperties.Name="Eliminar colección"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Click="OnDeleteCollectionClick"
+                                        ToolTipService.ToolTip="Eliminar colección seleccionada"
+                                        Visibility="Collapsed">
+                                        <FontIcon FontSize="11" Foreground="{StaticResource StudioMutedBrush}" Glyph="&#xE74D;" />
+                                    </Button>
+                                    <Button
+                                        Width="24"
+                                        Height="24"
+                                        Padding="0"
+                                        AutomationProperties.Name="Nueva colección"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Click="OnNewCollectionClick"
+                                        ToolTipService.ToolTip="Nueva colección">
+                                        <FontIcon FontSize="11" Foreground="{StaticResource StudioMutedBrush}" Glyph="&#xE710;" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                            <ComboBox
+                                x:Name="CollectionBox"
+                                HorizontalAlignment="Stretch"
+                                AutomationProperties.Name="Colección"
+                                Background="{StaticResource StudioCardBrush}"
+                                BorderBrush="{StaticResource StudioBorderBrush}"
+                                DisplayMemberPath="Label"
+                                SelectionChanged="OnCollectionFilterChanged" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!--  Bottom sidebar: Settings + Engine Status  -->
+                <Border
+                    Grid.Row="2"
+                    Padding="12,10,12,12"
+                    BorderBrush="{StaticResource StudioBorderBrush}"
+                    BorderThickness="0,1,0,0">
+                    <StackPanel Spacing="10">
+                        <Button x:Name="NavSettingsButton" Click="OnNavSettingsClick" Style="{StaticResource SidebarNavButtonStyle}">
+                            <Grid>
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <FontIcon FontSize="14" Glyph="&#xE713;" />
+                                    <TextBlock Text="Configuración" />
+                                </StackPanel>
+                                <Ellipse
+                                    x:Name="SettingsUpdateDot"
+                                    Width="7"
+                                    Height="7"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    Fill="{StaticResource StudioAccentBrush}"
+                                    Visibility="Collapsed" />
+                            </Grid>
+                        </Button>
+
+                        <Grid Margin="10,0,8,0">
+                            <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="7">
+                                <Ellipse x:Name="StatusDot" Width="7" Height="7" Fill="#5F6670" />
+                                <TextBlock
+                                    x:Name="StatusText"
+                                    FontSize="11"
+                                    Foreground="{StaticResource StudioMutedBrush}"
+                                    Text="Inactivo" />
+                            </StackPanel>
+                            <TextBlock
+                                x:Name="VersionText"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                FontSize="11"
+                                Foreground="{StaticResource StudioSubtleBrush}"
+                                Text="" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!--  Right Main Workspace  -->
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="48" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!--  Draggable Title Bar  -->
+            <Grid x:Name="AppTitleBar" Grid.Row="0" Background="Transparent" />
+
+            <!--  Update & Error Strips  -->
+            <StackPanel Grid.Row="1" Margin="28,0,28,0" Spacing="8">
+                <Border
+                    x:Name="UpdateBanner"
+                    Margin="0,0,0,10"
+                    Padding="14,10"
+                    Background="{StaticResource StudioAccentSoftBrush}"
+                    BorderBrush="{StaticResource StudioAccentBorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Visibility="Collapsed">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel VerticalAlignment="Center" Spacing="4">
+                            <TextBlock
+                                x:Name="UpdateBannerText"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource StudioInkBrush}"
+                                Text="Actualización disponible" />
+                            <ProgressBar
+                                x:Name="UpdateBannerProgress"
+                                Maximum="100"
+                                Minimum="0"
+                                Visibility="Collapsed" />
+                        </StackPanel>
+                        <Button
+                            x:Name="InstallUpdateButton"
+                            Grid.Column="1"
+                            VerticalAlignment="Center"
+                            Click="OnInstallUpdateClick"
+                            Content="Actualizar ahora"
+                            Style="{StaticResource AccentButtonStyle}" />
+                    </Grid>
+                </Border>
+
+                <InfoBar x:Name="Notice" Margin="0,0,0,8" IsOpen="False" Severity="Warning" />
+                <InfoBar x:Name="EngineNotice" Margin="0,0,0,8" IsClosable="False" IsOpen="False" Severity="Error" Title="No se pudo mostrar un fondo" />
+            </StackPanel>
+
+            <!--  Library View  -->
+            <Grid x:Name="LibraryView" Grid.Row="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!--  Workspace Toolbar  -->
+                <Grid Grid.Row="0" Margin="28,2,28,16" ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
+                        <TextBlock
+                            x:Name="ViewTitleText"
+                            FontSize="20"
+                            FontWeight="SemiBold"
+                            Foreground="{StaticResource StudioInkBrush}"
+                            Text="Biblioteca" />
+                        <Border
+                            Padding="7,2"
+                            VerticalAlignment="Center"
+                            Background="{StaticResource StudioCardBrush}"
+                            BorderBrush="{StaticResource StudioBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="10">
+                            <TextBlock
+                                x:Name="CountBadgeText"
+                                FontSize="11"
+                                Foreground="{StaticResource StudioMutedBrush}"
+                                Text="0" />
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                        <ComboBox
+                            x:Name="TargetBox"
+                            MinWidth="196"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Pantalla de destino"
+                            Background="{StaticResource StudioCardBrush}"
+                            BorderBrush="{StaticResource StudioBorderBrush}"
+                            DisplayMemberPath="Label"
+                            SelectionChanged="OnTargetChanged" />
+                        <AutoSuggestBox
+                            x:Name="SearchBox"
+                            Width="200"
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Buscar"
+                            PlaceholderText="Buscar..."
+                            QueryIcon="Find"
+                            TextChanged="OnSearchChanged" />
+                        <Button
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Quitar fondo"
+                            Background="{StaticResource StudioCardBrush}"
+                            BorderBrush="{StaticResource StudioBorderBrush}"
+                            Click="OnClearClick"
+                            ToolTipService.ToolTip="Quitar fondo activo">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon FontSize="13" Glyph="&#xE711;" />
+                                <TextBlock Text="Quitar" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            VerticalAlignment="Center"
+                            AutomationProperties.Name="Añadir fondos"
+                            Click="OnAddClick"
+                            Style="{StaticResource AccentButtonStyle}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <FontIcon FontSize="13" Glyph="&#xE710;" />
+                                <TextBlock Text="Añadir" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!--  Gallery Grid  -->
+                <GridView
+                    x:Name="Gallery"
+                    Grid.Row="1"
+                    Padding="22,0,22,20"
+                    IsItemClickEnabled="True"
+                    ItemClick="OnItemClick"
+                    ItemTemplate="{StaticResource WallpaperTemplate}"
+                    SelectionMode="None">
+                    <GridView.ItemContainerStyle>
+                        <Style BasedOn="{StaticResource DefaultGridViewItemStyle}" TargetType="GridViewItem">
+                            <Setter Property="Margin" Value="6" />
+                            <Setter Property="CornerRadius" Value="8" />
+                        </Style>
+                    </GridView.ItemContainerStyle>
+                </GridView>
+
+                <!--  Empty Library State  -->
+                <StackPanel
+                    x:Name="EmptyState"
+                    Grid.Row="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Spacing="12"
+                    Visibility="Collapsed">
+                    <FontIcon FontSize="32" Foreground="{StaticResource StudioSubtleBrush}" Glyph="&#xE8B9;" />
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        FontSize="15"
+                        FontWeight="SemiBold"
+                        Foreground="{StaticResource StudioInkBrush}"
+                        Text="Sin fondos en la biblioteca" />
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        FontSize="12"
+                        Foreground="{StaticResource StudioMutedBrush}"
+                        Text="Arrastra imágenes, vídeos o paquetes .awp/.html" />
+                    <Button
+                        Margin="0,4,0,0"
+                        HorizontalAlignment="Center"
+                        Click="OnAddClick"
+                        Content="Añadir fondos"
+                        Style="{StaticResource AccentButtonStyle}" />
+                </StackPanel>
+
+                <!--  No Search/Filter Matches  -->
+                <StackPanel
+                    x:Name="NoResults"
+                    Grid.Row="1"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Spacing="8"
+                    Visibility="Collapsed">
+                    <FontIcon FontSize="26" Foreground="{StaticResource StudioSubtleBrush}" Glyph="&#xE721;" />
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        FontSize="14"
+                        FontWeight="Medium"
+                        Foreground="{StaticResource StudioInkBrush}"
+                        Text="Sin resultados" />
+                </StackPanel>
+            </Grid>
+
+            <!--  Dedicated Settings View  -->
+            <ScrollViewer
+                x:Name="SettingsView"
+                Grid.Row="2"
+                Padding="28,2,28,28"
+                Visibility="Collapsed">
+                <StackPanel MaxWidth="760" HorizontalAlignment="Left" Spacing="16">
+                    <TextBlock
+                        FontSize="20"
+                        FontWeight="SemiBold"
+                        Foreground="{StaticResource StudioInkBrush}"
+                        Text="Configuración" />
+
+                    <!--  Playback & Display Card  -->
+                    <Border
+                        Padding="20"
+                        Background="{StaticResource StudioCardBrush}"
+                        BorderBrush="{StaticResource StudioBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel Spacing="16">
+                            <Grid>
+                                <TextBlock
+                                    FontSize="13"
+                                    FontWeight="SemiBold"
+                                    Foreground="{StaticResource StudioInkBrush}"
+                                    Text="Pantalla y rendimiento" />
+                                <TextBlock
+                                    x:Name="ScopeHintText"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    FontSize="11"
+                                    Foreground="{StaticResource StudioMutedBrush}"
+                                    Text="Todas las pantallas" />
+                            </Grid>
+
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox
+                                    x:Name="FitBox"
+                                    Grid.Column="0"
+                                    HorizontalAlignment="Stretch"
+                                    DisplayMemberPath="Label"
+                                    Header="Ajuste"
+                                    SelectionChanged="OnOptionSelected" />
+                                <ComboBox
+                                    x:Name="PauseBox"
+                                    Grid.Column="1"
+                                    HorizontalAlignment="Stretch"
+                                    DisplayMemberPath="Label"
+                                    Header="Pausa automática"
+                                    SelectionChanged="OnOptionSelected" />
+                            </Grid>
+
+                            <ComboBox
+                                x:Name="ProfileBox"
+                                HorizontalAlignment="Stretch"
+                                DisplayMemberPath="Label"
+                                Header="Perfil de rendimiento"
+                                SelectionChanged="OnProfileSelected" />
+
+                            <Border Height="1" Background="{StaticResource StudioBorderBrush}" />
+
+                            <Grid>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Foreground="{StaticResource StudioInkBrush}" Text="Sonido de los vídeos" />
+                                </StackPanel>
                                 <ToggleSwitch
                                     x:Name="SoundSwitch"
-                                    Header="Sonido de los vídeos"
+                                    HorizontalAlignment="Right"
+                                    MinWidth="0"
                                     OffContent="Silenciado"
                                     OnContent="Activado"
                                     Toggled="OnOptionToggled" />
-                                <ComboBox
-                                    x:Name="ProfileBox"
-                                    HorizontalAlignment="Stretch"
-                                    DisplayMemberPath="Label"
-                                    Header="Perfil de rendimiento"
-                                    SelectionChanged="OnProfileSelected" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!--  System Card  -->
+                    <Border
+                        Padding="20"
+                        Background="{StaticResource StudioCardBrush}"
+                        BorderBrush="{StaticResource StudioBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel Spacing="14">
+                            <TextBlock
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Foreground="{StaticResource StudioInkBrush}"
+                                Text="Sistema" />
+
+                            <Grid>
+                                <TextBlock VerticalAlignment="Center" Foreground="{StaticResource StudioInkBrush}" Text="Iniciar con Windows" />
+                                <ToggleSwitch
+                                    x:Name="AutostartSwitch"
+                                    HorizontalAlignment="Right"
+                                    MinWidth="0"
+                                    OffContent="No"
+                                    OnContent="Sí"
+                                    Toggled="OnAutostartToggled" />
+                            </Grid>
+
+                            <Border Height="1" Background="{StaticResource StudioBorderBrush}" />
+
+                            <Grid>
+                                <TextBlock VerticalAlignment="Center" Foreground="{StaticResource StudioInkBrush}" Text="Registros de diagnóstico" />
+                                <Button
+                                    HorizontalAlignment="Right"
+                                    Background="{StaticResource StudioElevatedBrush}"
+                                    BorderBrush="{StaticResource StudioBorderBrush}"
+                                    Click="OnOpenLogsClick"
+                                    Content="Abrir carpeta" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!--  Updates Card  -->
+                    <Border
+                        Padding="20"
+                        Background="{StaticResource StudioCardBrush}"
+                        BorderBrush="{StaticResource StudioBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <StackPanel Spacing="12">
+                            <Grid>
                                 <TextBlock
-                                    x:Name="ScopeHintText"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    Style="{StaticResource CaptionTextBlockStyle}"
-                                    Text="Ajustes para todas las pantallas" />
-                                <ComboBox
-                                    x:Name="PauseBox"
-                                    HorizontalAlignment="Stretch"
-                                    DisplayMemberPath="Label"
-                                    Header="Pausar vídeos y animaciones"
-                                    SelectionChanged="OnOptionSelected" />
-                                <ComboBox
-                                    x:Name="FitBox"
-                                    HorizontalAlignment="Stretch"
-                                    DisplayMemberPath="Label"
-                                    Header="Ajuste del fondo a la pantalla"
-                                    SelectionChanged="OnOptionSelected" />
-                                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                                <StackPanel Spacing="6">
-                                    <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Actualizaciones" />
-                                    <TextBlock
-                                        x:Name="UpdateStatusText"
-                                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                        Style="{StaticResource CaptionTextBlockStyle}"
-                                        TextWrapping="Wrap" />
-                                    <ProgressBar
-                                        x:Name="UpdateProgressBar"
-                                        Maximum="100"
-                                        Minimum="0"
-                                        Visibility="Collapsed" />
-                                    <Button
-                                        x:Name="CheckUpdatesButton"
-                                        HorizontalAlignment="Stretch"
-                                        Click="OnCheckUpdatesClick"
-                                        Content="Buscar actualizaciones" />
-                                </StackPanel>
-                                <HyperlinkButton Padding="0" Click="OnOpenLogsClick" Content="Abrir carpeta de registros" />
+                                    FontSize="13"
+                                    FontWeight="SemiBold"
+                                    Foreground="{StaticResource StudioInkBrush}"
+                                    Text="Actualizaciones" />
+                                <TextBlock
+                                    x:Name="SettingsModeText"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Center"
+                                    FontSize="11"
+                                    Foreground="{StaticResource StudioMutedBrush}"
+                                    Text="" />
+                            </Grid>
+
+                            <TextBlock
+                                x:Name="UpdateStatusText"
+                                FontSize="12"
+                                Foreground="{StaticResource StudioMutedBrush}"
+                                TextWrapping="Wrap" />
+
+                            <ProgressBar
+                                x:Name="UpdateProgressBar"
+                                Maximum="100"
+                                Minimum="0"
+                                Visibility="Collapsed" />
+
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button
+                                    x:Name="CheckUpdatesButton"
+                                    Background="{StaticResource StudioElevatedBrush}"
+                                    BorderBrush="{StaticResource StudioBorderBrush}"
+                                    Click="OnCheckUpdatesClick"
+                                    Content="Buscar actualizaciones" />
+                                <Button
+                                    x:Name="SettingsInstallUpdateButton"
+                                    Click="OnInstallUpdateClick"
+                                    Content="Actualizar ahora"
+                                    Style="{StaticResource AccentButtonStyle}"
+                                    Visibility="Collapsed" />
                             </StackPanel>
-                        </Flyout>
-                    </Button.Flyout>
-                </Button>
-                <Button VerticalAlignment="Center" AutomationProperties.Name="Quitar fondo" Click="OnClearClick" ToolTipService.ToolTip="Vuelve al fondo normal de Windows">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon FontSize="14" Glyph="&#xE711;" />
-                        <TextBlock Text="Quitar fondo" />
-                    </StackPanel>
-                </Button>
-                <Button VerticalAlignment="Center" AutomationProperties.Name="Añadir fondos" Click="OnAddClick" Style="{StaticResource AccentButtonStyle}">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <FontIcon FontSize="14" Glyph="&#xE710;" />
-                        <TextBlock Text="Añadir" />
-                    </StackPanel>
-                </Button>
-            </StackPanel>
-        </Grid>
-
-        <!--  Search and filters  -->
-        <Grid x:Name="FilterRow" Grid.Row="2" Margin="26,0,32,10" ColumnSpacing="10">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <SelectorBar x:Name="FilterBar" AutomationProperties.Name="Filtro" SelectionChanged="OnFilterChanged">
-                <SelectorBarItem IsSelected="True" Tag="all" Text="Todos" />
-                <SelectorBarItem Tag="favorites" Text="Favoritos" />
-                <SelectorBarItem Tag="images" Text="Imágenes" />
-                <SelectorBarItem Tag="videos" Text="Vídeos" />
-                <SelectorBarItem Tag="web" Text="Web" />
-            </SelectorBar>
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
-                <ComboBox
-                    x:Name="CollectionBox"
-                    MinWidth="160"
-                    AutomationProperties.Name="Colección"
-                    DisplayMemberPath="Label"
-                    SelectionChanged="OnCollectionFilterChanged"
-                    ToolTipService.ToolTip="Filtrar por colección" />
-                <Button
-                    Padding="8,7"
-                    AutomationProperties.Name="Nueva colección"
-                    Click="OnNewCollectionClick"
-                    ToolTipService.ToolTip="Crear nueva colección">
-                    <FontIcon FontSize="13" Glyph="&#xE710;" />
-                </Button>
-                <Button
-                    x:Name="DeleteCollectionButton"
-                    Padding="8,7"
-                    AutomationProperties.Name="Eliminar colección"
-                    Click="OnDeleteCollectionClick"
-                    ToolTipService.ToolTip="Eliminar la colección seleccionada"
-                    Visibility="Collapsed">
-                    <FontIcon FontSize="13" Glyph="&#xE74D;" />
-                </Button>
-            </StackPanel>
-            <AutoSuggestBox
-                x:Name="SearchBox"
-                Grid.Column="2"
-                Width="220"
-                VerticalAlignment="Center"
-                AutomationProperties.Name="Buscar"
-                PlaceholderText="Buscar por nombre"
-                QueryIcon="Find"
-                TextChanged="OnSearchChanged" />
-        </Grid>
-
-        <StackPanel Grid.Row="3" Margin="32,0,32,12" Spacing="6">
-            <InfoBar x:Name="UpdateNotice" IsOpen="False" Severity="Informational" Title="Actualización disponible">
-                <InfoBar.ActionButton>
-                    <Button x:Name="InstallUpdateButton" Click="OnInstallUpdateClick" Content="Actualizar y reiniciar" Style="{StaticResource AccentButtonStyle}" />
-                </InfoBar.ActionButton>
-            </InfoBar>
-            <InfoBar x:Name="Notice" IsOpen="False" Severity="Warning" />
-            <InfoBar x:Name="EngineNotice" IsClosable="False" IsOpen="False" Severity="Error" Title="No se pudo mostrar un fondo" />
-        </StackPanel>
-
-        <!--  Gallery  -->
-        <GridView
-            x:Name="Gallery"
-            Grid.Row="4"
-            Padding="26,0,26,16"
-            IsItemClickEnabled="True"
-            ItemClick="OnItemClick"
-            ItemTemplate="{StaticResource WallpaperTemplate}"
-            SelectionMode="None">
-            <GridView.ItemContainerStyle>
-                <Style BasedOn="{StaticResource DefaultGridViewItemStyle}" TargetType="GridViewItem">
-                    <Setter Property="Margin" Value="6" />
-                    <Setter Property="CornerRadius" Value="10" />
-                </Style>
-            </GridView.ItemContainerStyle>
-        </GridView>
-
-        <!--  Empty state  -->
-        <StackPanel
-            x:Name="EmptyState"
-            Grid.Row="4"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Spacing="14"
-            Visibility="Collapsed">
-            <Border Width="72" Height="72" HorizontalAlignment="Center" Background="{StaticResource AetherGradientBrush}" CornerRadius="20">
-                <FontIcon FontSize="30" Glyph="&#xE8B9;" />
-            </Border>
-            <TextBlock HorizontalAlignment="Center" Style="{StaticResource SubtitleTextBlockStyle}" Text="Tu biblioteca está vacía" />
-            <TextBlock
-                HorizontalAlignment="Center"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Arrastra aquí imágenes, GIF, vídeos o fondos web (.awp/.html), o pulsa Añadir."
-                TextAlignment="Center" />
-            <Button HorizontalAlignment="Center" Click="OnAddClick" Content="Añadir fondos" Style="{StaticResource AccentButtonStyle}" />
-        </StackPanel>
-
-        <!--  Nothing matches the search or the filter  -->
-        <StackPanel
-            x:Name="NoResults"
-            Grid.Row="4"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Spacing="8"
-            Visibility="Collapsed">
-            <FontIcon FontSize="30" Glyph="&#xE721;" Opacity="0.5" />
-            <TextBlock HorizontalAlignment="Center" Style="{StaticResource BodyStrongTextBlockStyle}" Text="Ningún fondo coincide" />
-            <TextBlock
-                HorizontalAlignment="Center"
-                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                Text="Prueba con otro nombre o cambia el filtro." />
-        </StackPanel>
-
-        <!--  Status bar  -->
-        <Border
-            Grid.Row="5"
-            Padding="32,10"
-            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
-            BorderThickness="0,1,0,0">
-            <Grid>
-                <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="10">
-                    <Ellipse x:Name="StatusDot" Width="8" Height="8" Fill="Gray" />
-                    <TextBlock
-                        x:Name="StatusText"
-                        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                        Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
-                <TextBlock
-                    x:Name="VersionText"
-                    HorizontalAlignment="Right"
-                    VerticalAlignment="Center"
-                    Foreground="{ThemeResource TextFillColorTertiaryBrush}"
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Text="" />
-            </Grid>
-        </Border>
+            </ScrollViewer>
+        </Grid>
     </Grid>
 </Window>
