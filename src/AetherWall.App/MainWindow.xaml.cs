@@ -10,6 +10,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
@@ -45,16 +46,19 @@ public sealed partial class MainWindow : Window
     ];
 
     private readonly List<WallpaperItem> _all = [];
-    private readonly ObservableCollection<WallpaperItem> _videoItems = [];
-    private readonly ObservableCollection<WallpaperItem> _imageItems = [];
-    private readonly ObservableCollection<WallpaperItem> _webItems = [];
+    private readonly ObservableCollection<WallpaperItem> _items = [];
     private readonly JsonStore<EngineStatus> _statusStore = Stores.Status();
     private readonly Library _library = Library.OpenDefault();
     private readonly JsonStore<AppState> _stateStore = Stores.State();
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(2) };
-    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(45) };
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(10) };
     private readonly UpdateService _updates = new();
     private UpdateCheckResult? _pendingUpdate;
+    private string? _lastPromptedUpdateVersion;
+    private string? _lastEngineErrorMessage;
+    private Action? _modalPrimaryAction;
+    private Storyboard? _sidebarStoryboard;
+    private Storyboard? _modalStoryboard;
     private string _activeFilter = "all";
     private bool _showingSettings;
     private bool _manualPaused;
@@ -74,9 +78,7 @@ public sealed partial class MainWindow : Window
         ConfigureWindow();
 
         _state = _stateStore.Load();
-        VideosGrid.ItemsSource = _videoItems;
-        ImagesGrid.ItemsSource = _imageItems;
-        WebGrid.ItemsSource = _webItems;
+        Gallery.ItemsSource = _items;
         VersionText.Text = UpdateService.CurrentVersion;
         SettingsModeText.Text = _updates.IsInstalled ? "Instalado" : "Modo portable";
         UpdateStatusText.Text = $"{UpdateService.CurrentVersion} · Comprobando actualizaciones...";
@@ -251,7 +253,7 @@ public sealed partial class MainWindow : Window
         _ = LoadThumbnailAsync(card);
     }
 
-    private async Task LoadThumbnailAsync(WallpaperItem card)
+    private static async Task LoadThumbnailAsync(WallpaperItem card)
     {
         try
         {
@@ -268,17 +270,13 @@ public sealed partial class MainWindow : Window
             }
 
             var file = await StorageFile.GetFileFromPathAsync(thumbPath);
+            _ = LoadMediaDimensionsAsync(card, file);
             using var thumbnail = await file.GetThumbnailAsync(ThumbnailMode.SingleItem, 528, ThumbnailOptions.ResizeThumbnail);
             if (thumbnail is { Type: ThumbnailType.Image })
             {
                 var bitmap = new BitmapImage();
                 await bitmap.SetSourceAsync(thumbnail);
                 card.Thumbnail = bitmap;
-                if (card.IsActive)
-                {
-                    RefreshHeroBanner();
-                }
-
                 return;
             }
 
@@ -291,16 +289,39 @@ public sealed partial class MainWindow : Window
                 {
                     var bitmap = new BitmapImage(new Uri(cachedPng));
                     card.Thumbnail = bitmap;
-                    if (card.IsActive)
-                    {
-                        RefreshHeroBanner();
-                    }
                 }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException)
         {
             Log.Warn($"No thumbnail for '{Path.GetFileName(card.Path)}': {ex.Message}");
+        }
+    }
+
+    private static async Task LoadMediaDimensionsAsync(WallpaperItem card, StorageFile file)
+    {
+        try
+        {
+            uint w = 0;
+            uint h = 0;
+            if (card.Kind == WallpaperKind.Video)
+            {
+                var props = await file.Properties.GetVideoPropertiesAsync();
+                (w, h) = (props.Width, props.Height);
+            }
+            else if (card.Kind == WallpaperKind.Image)
+            {
+                var props = await file.Properties.GetImagePropertiesAsync();
+                (w, h) = (props.Width, props.Height);
+            }
+
+            if (w > 0 && h > 0)
+            {
+                card.MetadataText = $"{card.KindLabel}, {w}×{h}";
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException)
+        {
         }
     }
 
@@ -348,10 +369,6 @@ public sealed partial class MainWindow : Window
             ShowNotice(skipped == 1
                 ? "Un archivo no es compatible. Se aceptan imágenes, vídeos y fondos web (.awp/.html)."
                 : $"{skipped} archivos no son compatibles. Se aceptan imágenes, vídeos y fondos web (.awp/.html).");
-        }
-        else if (added > 0)
-        {
-            Notice.IsOpen = false;
         }
     }
 
@@ -534,7 +551,6 @@ public sealed partial class MainWindow : Window
             }
         }
 
-        Notice.IsOpen = false;
         foreach (var monitor in SelectedMonitors)
         {
             _state.SetAssignment(monitor.Id, monitor.DeviceName, item.Path);
@@ -832,7 +848,59 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    // ---- navigation, hero banner, search and filters --------------------------------------
+    // ---- hover-expandable sidebar & navigation --------------------------------------------
+
+    private void OnSidebarPointerEntered(object sender, PointerRoutedEventArgs e) => AnimateSidebar(expanded: true);
+
+    private void OnSidebarPointerExited(object sender, PointerRoutedEventArgs e) => AnimateSidebar(expanded: false);
+
+    private void AnimateSidebar(bool expanded)
+    {
+        _sidebarStoryboard?.Stop();
+        var sb = new Storyboard();
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var duration = TimeSpan.FromMilliseconds(expanded ? 220 : 190);
+
+        var widthAnim = new DoubleAnimation
+        {
+            To = expanded ? 212 : 64,
+            Duration = duration,
+            EasingFunction = ease,
+            EnableDependentAnimation = true,
+        };
+        Storyboard.SetTarget(widthAnim, SidebarRail);
+        Storyboard.SetTargetProperty(widthAnim, "Width");
+        sb.Children.Add(widthAnim);
+
+        TextBlock[] labels =
+        [
+            RailBrandLabel,
+            RailLabelAll,
+            RailLabelFavorites,
+            RailLabelImages,
+            RailLabelVideos,
+            RailLabelWeb,
+            RailLabelSettings,
+            RailStatusLabel,
+        ];
+        var labelDuration = TimeSpan.FromMilliseconds(expanded ? 180 : 120);
+        foreach (var label in labels)
+        {
+            var fade = new DoubleAnimation
+            {
+                To = expanded ? 1.0 : 0.0,
+                Duration = labelDuration,
+                BeginTime = expanded ? TimeSpan.FromMilliseconds(40) : TimeSpan.Zero,
+                EasingFunction = ease,
+            };
+            Storyboard.SetTarget(fade, label);
+            Storyboard.SetTargetProperty(fade, "Opacity");
+            sb.Children.Add(fade);
+        }
+
+        _sidebarStoryboard = sb;
+        sb.Begin();
+    }
 
     private void OnNavFilterClick(object sender, RoutedEventArgs e)
     {
@@ -857,68 +925,17 @@ public sealed partial class MainWindow : Window
         UpdateNavVisuals();
     }
 
-    private void OnSearchToggleClick(object sender, RoutedEventArgs e)
-    {
-        if (SearchBox.Visibility == Visibility.Visible)
-        {
-            SearchBox.Text = string.Empty;
-            SearchBox.Visibility = Visibility.Collapsed;
-            RefreshView();
-        }
-        else
-        {
-            if (_showingSettings)
-            {
-                _showingSettings = false;
-                UpdateNavVisuals();
-            }
-
-            SearchBox.Visibility = Visibility.Visible;
-            SearchBox.Focus(FocusState.Programmatic);
-        }
-    }
-
-    private void OnHeroChangeClick(object sender, RoutedEventArgs e)
-    {
-        HeroMonitorSubMenu.Items.Clear();
-        if (TargetBox.ItemsSource is IEnumerable<TargetOption> targets)
-        {
-            var idx = 0;
-            foreach (var opt in targets)
-            {
-                var captured = idx;
-                var item = new ToggleMenuFlyoutItem
-                {
-                    Text = opt.Label,
-                    IsChecked = TargetBox.SelectedIndex == idx,
-                };
-                item.Click += (_, _) =>
-                {
-                    TargetBox.SelectedIndex = captured;
-                    RefreshHeroBanner();
-                };
-                HeroMonitorSubMenu.Items.Add(item);
-                idx++;
-            }
-        }
-
-        if (sender is FrameworkElement target)
-        {
-            HeroChangeMenu.ShowAt(target);
-        }
-    }
-
-    private async void OnHeroPauseClick(object sender, RoutedEventArgs e)
+    private async void OnQuickPauseClick(object sender, RoutedEventArgs e)
     {
         _manualPaused = !_manualPaused;
-        UpdateHeroPauseVisual();
+        UpdateQuickPauseVisual();
         await IpcClient.SendAsync(new IpcRequest(IpcCommands.SetPaused, Paused: _manualPaused));
     }
 
-    private void UpdateHeroPauseVisual()
+    private void UpdateQuickPauseVisual()
     {
-        HeroPauseIcon.Glyph = _manualPaused ? "\uE768" : "\uE769";
-        HeroPauseText.Text = _manualPaused ? "Reanudar" : "Pausar";
+        QuickPauseIcon.Glyph = _manualPaused ? "\uE768" : "\uE769";
+        QuickPauseText.Text = _manualPaused ? "Reanudar" : "Pausar";
     }
 
     private void UpdateNavVisuals()
@@ -926,68 +943,30 @@ public sealed partial class MainWindow : Window
         LibraryView.Visibility = _showingSettings ? Visibility.Collapsed : Visibility.Visible;
         SettingsView.Visibility = _showingSettings ? Visibility.Visible : Visibility.Collapsed;
 
+        var activeBg = (Brush)Application.Current.Resources["StudioElevatedBrush"];
         var activeFg = (Brush)Application.Current.Resources["StudioInkBrush"];
         var mutedFg = (Brush)Application.Current.Resources["StudioMutedBrush"];
-        var activeBg = (Brush)Application.Current.Resources["StudioElevatedBrush"];
         var transparent = new SolidColorBrush(Colors.Transparent);
 
-        (string Tag, TextBlock Label, Border Line)[] tabs =
-        [
-            ("all", NavAllText, TabLineAll),
-            ("favorites", NavFavoritesText, TabLineFavorites),
-            ("images", NavImagesText, TabLineImages),
-            ("videos", NavVideosText, TabLineVideos),
-            ("web", NavWebText, TabLineWeb),
-        ];
-
-        foreach (var (tag, label, line) in tabs)
+        Button[] filterButtons = [NavAllButton, NavFavoritesButton, NavImagesButton, NavVideosButton, NavWebButton];
+        foreach (var btn in filterButtons)
         {
-            var selected = !_showingSettings && string.Equals(tag, _activeFilter, StringComparison.Ordinal);
-            label.Foreground = selected ? activeFg : mutedFg;
-            line.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
+            var selected = !_showingSettings && string.Equals(btn.Tag as string, _activeFilter, StringComparison.Ordinal);
+            btn.Background = selected ? activeBg : transparent;
+            btn.Foreground = selected ? activeFg : mutedFg;
         }
 
         NavSettingsButton.Background = _showingSettings ? activeBg : transparent;
         NavSettingsButton.Foreground = _showingSettings ? activeFg : mutedFg;
-    }
 
-    private void RefreshHeroBanner()
-    {
-        WallpaperItem? active = null;
-        if (SelectedSingleMonitor is { } single && _state.TryGetAssignment(single.Id, single.DeviceName, out var assignedPath))
+        ViewTitleText.Text = _activeFilter switch
         {
-            active = _all.FirstOrDefault(i => SamePath(i.Path, assignedPath));
-        }
-
-        active ??= _all.FirstOrDefault(i => i.IsActive);
-        if (active is null)
-        {
-            HeroBanner.Visibility = Visibility.Collapsed;
-            return;
-        }
-
-        HeroBanner.Visibility = Visibility.Visible;
-        HeroTitleText.Text = active.Name;
-        HeroImage.Source = active.Thumbnail;
-
-        var assignedCount = _monitors.Count(m =>
-            _state.TryGetAssignment(m.Id, m.DeviceName, out var p) && SamePath(p, active.Path));
-        var scopeLabel = (_monitors.Count, assignedCount) switch
-        {
-            (> 1, var n) when n >= _monitors.Count => "en todas las pantallas",
-            (1, _) => "en pantalla principal",
-            (_, 1) => "en 1 pantalla",
-            (_, var n) when n > 1 => $"en {n} pantallas",
-            _ => "en todas las pantallas",
+            "favorites" => "Favoritos",
+            "images" => "Imágenes",
+            "videos" => "Vídeos",
+            "web" => "Web",
+            _ => "Biblioteca",
         };
-        var kindLabel = active.Kind switch
-        {
-            WallpaperKind.Video => "Vídeo",
-            WallpaperKind.Web => "Fondo web",
-            _ => "Imagen",
-        };
-        HeroSubtitleText.Text = $"{kindLabel} {scopeLabel}";
-        UpdateHeroPauseVisual();
     }
 
     private void OnSearchChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => RefreshView();
@@ -1049,22 +1028,47 @@ public sealed partial class MainWindow : Window
                 case UpdateCheckStatus.UpdateAvailable:
                     _pendingUpdate = result;
                     UpdateStatusText.Text = result.Message;
-                    UpdateBannerText.Text = $"Actualización disponible · {result.TargetVersion}";
-                    UpdateBanner.Visibility = Visibility.Visible;
                     SettingsUpdateDot.Visibility = Visibility.Visible;
                     SettingsInstallUpdateButton.Visibility = Visibility.Visible;
+
+                    // Pop up the centered animated modal automatically when a new release is discovered
+                    // (or whenever the user explicitly clicked "Buscar actualizaciones").
+                    if (!silent || !string.Equals(_lastPromptedUpdateVersion, result.TargetVersion, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _lastPromptedUpdateVersion = result.TargetVersion;
+                        ShowModal(
+                            title: $"Actualización disponible · {result.TargetVersion}",
+                            message: $"Hay una nueva versión de AetherWall ({result.TargetVersion}) lista para instalar. Al actualizar se cerrará el motor un instante y la app se reiniciará sola.",
+                            iconGlyph: "\uE896",
+                            primaryText: "Actualizar ahora",
+                            secondaryText: "Más tarde",
+                            onPrimary: () => _ = StartUpdateDownloadAsync());
+                    }
                     break;
                 case UpdateCheckStatus.UpToDate:
                     _pendingUpdate = null;
                     UpdateStatusText.Text = result.Message;
-                    UpdateBanner.Visibility = Visibility.Collapsed;
                     SettingsUpdateDot.Visibility = Visibility.Collapsed;
                     SettingsInstallUpdateButton.Visibility = Visibility.Collapsed;
+                    if (!silent)
+                    {
+                        ShowModal(
+                            title: "AetherWall está actualizado",
+                            message: $"Ya estás usando la última versión disponible ({UpdateService.CurrentVersion}).",
+                            iconGlyph: "\uE73E");
+                    }
                     break;
                 case UpdateCheckStatus.Error:
                     if (!silent || UpdateStatusText.Text.Contains("Comprobando", StringComparison.Ordinal))
                     {
                         UpdateStatusText.Text = result.Message;
+                    }
+                    if (!silent)
+                    {
+                        ShowModal(
+                            title: "No se pudo comprobar actualizaciones",
+                            message: "Verifica tu conexión a internet e inténtalo de nuevo.",
+                            iconGlyph: "\uE7BA");
                     }
                     break;
             }
@@ -1076,7 +1080,9 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private async void OnInstallUpdateClick(object sender, RoutedEventArgs e)
+    private async void OnInstallUpdateClick(object sender, RoutedEventArgs e) => await StartUpdateDownloadAsync();
+
+    private async Task StartUpdateDownloadAsync()
     {
         if (_checkingOrUpdating || _pendingUpdate is not { } available)
         {
@@ -1085,14 +1091,24 @@ public sealed partial class MainWindow : Window
 
         _checkingOrUpdating = true;
         CheckUpdatesButton.IsEnabled = false;
-        InstallUpdateButton.IsEnabled = false;
         SettingsInstallUpdateButton.IsEnabled = false;
+        ModalPrimaryButton.IsEnabled = false;
         UpdateProgressBar.Value = 0;
         UpdateProgressBar.Visibility = Visibility.Visible;
-        UpdateBannerProgress.Value = 0;
-        UpdateBannerProgress.Visibility = Visibility.Visible;
+        ModalProgressBar.Value = 0;
+        ModalProgressBar.Visibility = Visibility.Visible;
         UpdateStatusText.Text = "Descargando actualización...";
-        UpdateBannerText.Text = $"Descargando {available.TargetVersion}...";
+        ModalMessageText.Text = $"Descargando AetherWall {available.TargetVersion}...";
+
+        if (ModalOverlay.Visibility != Visibility.Visible)
+        {
+            ShowModal(
+                title: $"Actualizando a {available.TargetVersion}",
+                message: $"Descargando AetherWall {available.TargetVersion}...",
+                iconGlyph: "\uE896",
+                secondaryText: "Ocultar");
+            ModalProgressBar.Visibility = Visibility.Visible;
+        }
 
         try
         {
@@ -1101,9 +1117,9 @@ public sealed partial class MainWindow : Window
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     UpdateProgressBar.Value = progress;
-                    UpdateBannerProgress.Value = progress;
+                    ModalProgressBar.Value = progress;
                     UpdateStatusText.Text = $"Descargando actualización... {progress}%";
-                    UpdateBannerText.Text = $"Descargando {available.TargetVersion}... {progress}%";
+                    ModalMessageText.Text = $"Descargando AetherWall {available.TargetVersion}... {progress}%";
                 });
             });
         }
@@ -1111,16 +1127,104 @@ public sealed partial class MainWindow : Window
         {
             Log.Error("Failed to download or apply update", ex);
             UpdateStatusText.Text = "No se pudo descargar la actualización.";
-            UpdateBannerText.Text = $"Actualización disponible · {available.TargetVersion}";
-            ShowNotice("No se pudo descargar o aplicar la actualización.");
             UpdateProgressBar.Visibility = Visibility.Collapsed;
-            UpdateBannerProgress.Visibility = Visibility.Collapsed;
+            ModalProgressBar.Visibility = Visibility.Collapsed;
             CheckUpdatesButton.IsEnabled = true;
-            InstallUpdateButton.IsEnabled = true;
             SettingsInstallUpdateButton.IsEnabled = true;
+            ModalPrimaryButton.IsEnabled = true;
             _checkingOrUpdating = false;
+            ShowModal(
+                title: "Error al actualizar",
+                message: "No se pudo descargar o aplicar la actualización. Revisa los registros e inténtalo de nuevo.",
+                iconGlyph: "\uEA39");
         }
     }
+
+    // ---- centered animated modal overlay --------------------------------------------------
+
+    private void ShowModal(
+        string title,
+        string message,
+        string iconGlyph = "\uE946",
+        string? primaryText = null,
+        string secondaryText = "Cerrar",
+        Action? onPrimary = null)
+    {
+        ModalTitleText.Text = title;
+        ModalMessageText.Text = message;
+        ModalIconGlyph.Glyph = iconGlyph;
+        ModalSecondaryButton.Content = secondaryText;
+        ModalProgressBar.Visibility = Visibility.Collapsed;
+
+        _modalPrimaryAction = onPrimary;
+        if (!string.IsNullOrEmpty(primaryText) && onPrimary is not null)
+        {
+            ModalPrimaryButton.Content = primaryText;
+            ModalPrimaryButton.IsEnabled = true;
+            ModalPrimaryButton.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            ModalPrimaryButton.Visibility = Visibility.Collapsed;
+        }
+
+        _modalStoryboard?.Stop();
+        ModalOverlay.Visibility = Visibility.Visible;
+
+        var sb = new Storyboard();
+        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
+
+        AddDoubleAnim(sb, ModalBackdrop, "Opacity", 0, 1, 180, ease);
+        AddDoubleAnim(sb, ModalCard, "Opacity", 0, 1, 200, ease);
+        AddDoubleAnim(sb, ModalTransform, "ScaleX", 0.93, 1.0, 220, ease);
+        AddDoubleAnim(sb, ModalTransform, "ScaleY", 0.93, 1.0, 220, ease);
+        AddDoubleAnim(sb, ModalTransform, "TranslateY", 14, 0, 220, ease);
+
+        _modalStoryboard = sb;
+        sb.Begin();
+    }
+
+    private void CloseModal()
+    {
+        if (ModalOverlay.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        _modalStoryboard?.Stop();
+        var sb = new Storyboard();
+        var ease = new CubicEase { EasingMode = EasingMode.EaseIn };
+
+        AddDoubleAnim(sb, ModalBackdrop, "Opacity", null, 0, 150, ease);
+        AddDoubleAnim(sb, ModalCard, "Opacity", null, 0, 150, ease);
+        AddDoubleAnim(sb, ModalTransform, "ScaleX", null, 0.95, 150, ease);
+        AddDoubleAnim(sb, ModalTransform, "ScaleY", null, 0.95, 150, ease);
+        AddDoubleAnim(sb, ModalTransform, "TranslateY", null, 10, 150, ease);
+
+        sb.Completed += (_, _) => ModalOverlay.Visibility = Visibility.Collapsed;
+        _modalStoryboard = sb;
+        sb.Begin();
+    }
+
+    private static void AddDoubleAnim(Storyboard sb, DependencyObject target, string property, double? from, double to, int ms, EasingFunctionBase ease)
+    {
+        var anim = new DoubleAnimation
+        {
+            From = from,
+            To = to,
+            Duration = TimeSpan.FromMilliseconds(ms),
+            EasingFunction = ease,
+        };
+        Storyboard.SetTarget(anim, target);
+        Storyboard.SetTargetProperty(anim, property);
+        sb.Children.Add(anim);
+    }
+
+    private void OnModalCloseClick(object sender, RoutedEventArgs e) => CloseModal();
+
+    private void OnModalBackdropTapped(object sender, TappedRoutedEventArgs e) => CloseModal();
+
+    private void OnModalPrimaryClick(object sender, RoutedEventArgs e) => _modalPrimaryAction?.Invoke();
 
     // ---- view state -----------------------------------------------------------------------
 
@@ -1132,30 +1236,25 @@ public sealed partial class MainWindow : Window
         }
 
         var visible = _all.Where(Matches).ToList();
-        var videos = visible.Where(i => i.Kind == WallpaperKind.Video).ToList();
-        var images = visible.Where(i => i.Kind == WallpaperKind.Image).ToList();
-        var webs = visible.Where(i => i.Kind == WallpaperKind.Web).ToList();
-
-        SyncObservable(_videoItems, videos);
-        SyncObservable(_imageItems, images);
-        SyncObservable(_webItems, webs);
+        SyncObservable(_items, visible);
 
         var (libraryEmpty, nothingFound) = (_all.Count == 0, _all.Count > 0 && visible.Count == 0);
         EmptyState.Visibility = libraryEmpty ? Visibility.Visible : Visibility.Collapsed;
         NoResults.Visibility = nothingFound ? Visibility.Visible : Visibility.Collapsed;
+        Gallery.Visibility = libraryEmpty || nothingFound ? Visibility.Collapsed : Visibility.Visible;
+        AddGhostCard.Visibility = !libraryEmpty && !nothingFound && string.IsNullOrWhiteSpace(SearchBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
 
-        VideosSection.Visibility = !libraryEmpty && videos.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        VideosCountText.Text = videos.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var hasActive = _state.Assignments.Count > 0;
+        QuickPauseButton.Visibility = hasActive ? Visibility.Visible : Visibility.Collapsed;
+        QuickClearButton.Visibility = hasActive ? Visibility.Visible : Visibility.Collapsed;
+        UpdateQuickPauseVisual();
 
-        var showImagesSection = !libraryEmpty && (images.Count > 0 || (_activeFilter == "all" && !nothingFound) || _activeFilter == "images");
-        ImagesSection.Visibility = showImagesSection ? Visibility.Visible : Visibility.Collapsed;
-        ImagesCountText.Text = images.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        AddImageGhostButton.Visibility = string.IsNullOrWhiteSpace(SearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        CountBadgeText.Text = visible.Count == 1
+            ? "1 fondo"
+            : $"{visible.Count} fondos";
 
-        WebSection.Visibility = !libraryEmpty && webs.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        WebCountText.Text = webs.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-
-        RefreshHeroBanner();
         _ = RefreshStatusAsync();
     }
 
@@ -1196,20 +1295,26 @@ public sealed partial class MainWindow : Window
             var ramMb = ipc is { WorkingSetBytes: > 0 } ? $", {ipc.WorkingSetBytes / (1024 * 1024)} MB" : string.Empty;
             var deepNote = ipc is { DeepSuspendedMonitors: > 0 } ? " · en pausa" : string.Empty;
 
-            StatusDot.Fill = new SolidColorBrush(running ? ColorHelper.FromArgb(255, 74, 222, 128) : ColorHelper.FromArgb(255, 91, 97, 109));
+            var dotBrush = new SolidColorBrush(running ? ColorHelper.FromArgb(255, 74, 222, 128) : ColorHelper.FromArgb(255, 93, 96, 104));
+            StatusDot.Fill = dotBrush;
+            RailStatusDot.Fill = dotBrush;
             StatusText.Text = running ? $"Activo{ramMb}{deepNote}" : "Inactivo";
+            RailStatusLabel.Text = running ? "Activo" : "Inactivo";
 
             var sourceProblems = ipc?.Problems ?? _statusStore.Load().Problems;
             var problems = sourceProblems.Where(p => _state.Assignments.Values.Any(a => SamePath(a, p.File))).ToList();
             var message = string.Join(Environment.NewLine, problems.Select(p => _monitors.Count > 1 ? $"Pantalla {p.Monitor}: {p.Message}" : p.Message));
             if (message.Length == 0)
             {
-                EngineNotice.IsOpen = false;
+                _lastEngineErrorMessage = null;
             }
-            else if (!EngineNotice.IsOpen || EngineNotice.Message != message)
+            else if (!string.Equals(_lastEngineErrorMessage, message, StringComparison.Ordinal))
             {
-                EngineNotice.Message = message;
-                EngineNotice.IsOpen = true;
+                _lastEngineErrorMessage = message;
+                ShowModal(
+                    title: "No se pudo mostrar un fondo",
+                    message: message,
+                    iconGlyph: "\uEA39");
             }
         }
         finally
@@ -1218,11 +1323,8 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void ShowNotice(string message)
-    {
-        Notice.Message = message;
-        Notice.IsOpen = true;
-    }
+    private void ShowNotice(string message) =>
+        ShowModal(title: "Aviso", message: message, iconGlyph: "\uE7BA");
 
     private static bool SamePath(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
 

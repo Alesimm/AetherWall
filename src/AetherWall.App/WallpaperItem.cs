@@ -45,6 +45,24 @@ public sealed partial class WallpaperItem(LibraryItem item) : INotifyPropertyCha
 
     public Visibility BadgeVisibility => Badge.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
+    public string MetadataText
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(MetadataText)));
+            }
+        }
+    } = item.Kind switch
+    {
+        WallpaperKind.Video => "Vídeo",
+        WallpaperKind.Web => "Fondo web",
+        _ => System.IO.Path.GetExtension(item.Path).Equals(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF animado" : "Imagen",
+    };
+
     public ImageSource? Thumbnail
     {
         get;

@@ -356,6 +356,12 @@ internal static unsafe class Native
     [DllImport("user32.dll")]
     public static extern nint LoadIconW(nint instance, nint name);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern nint LoadImageW(nint instance, string name, uint type, int cx, int cy, uint fuLoad);
+
+    public const uint IMAGE_ICON = 1;
+    public const uint LR_LOADFROMFILE = 0x00000010;
+
     [DllImport("user32.dll")]
     public static extern bool DestroyIcon(nint icon);
 

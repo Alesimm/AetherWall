@@ -49,6 +49,7 @@
 
   <ItemGroup>
     <Content Include="Assets\AetherWallMark.png" />
+    <Content Include="Assets\AetherWallTray.ico" />
   </ItemGroup>
 
   <ItemGroup>
