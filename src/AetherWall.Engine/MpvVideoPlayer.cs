@@ -153,6 +153,133 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         }
     }
 
+    /// <summary>
+    /// Decodes a single representative BGRA frame of <paramref name="path"/> in pure software via libmpv.
+    /// Used as a thumbnail fallback when Windows Explorer lacks the codec (e.g. HEVC/H.265, AV1, MKV).
+    /// </summary>
+    internal static bool CaptureFrameBgra(string path, int width, int height, out byte[] bgra, int timeoutMs = 4500)
+    {
+        bgra = [];
+        if (!IsAvailable || width <= 0 || height <= 0 || !File.Exists(path))
+        {
+            return false;
+        }
+
+        nint mpv = 0;
+        nint renderCtx = 0;
+        try
+        {
+            mpv = MpvNative.mpv_create();
+            if (mpv == 0)
+            {
+                return false;
+            }
+
+            SetOption(mpv, "vo", "libmpv");
+            SetOption(mpv, "ao", "null");
+            SetOption(mpv, "aid", "no");
+            SetOption(mpv, "sid", "no");
+            SetOption(mpv, "hwdec", "no");
+            SetOption(mpv, "pause", "yes");
+            SetOption(mpv, "keep-open", "yes");
+            SetOption(mpv, "start", "10%");
+            SetOption(mpv, "hr-seek", "no");
+            SetOption(mpv, "keepaspect", "yes");
+            SetOption(mpv, "panscan", "1.0");
+            SetOption(mpv, "config", "no");
+            SetOption(mpv, "load-scripts", "no");
+            SetOption(mpv, "osc", "no");
+            SetOption(mpv, "osd-level", "0");
+            SetOption(mpv, "ytdl", "no");
+            SetOption(mpv, "terminal", "no");
+            SetOption(mpv, "msg-level", "all=no");
+
+            if (MpvNative.mpv_initialize(mpv) < 0)
+            {
+                return false;
+            }
+
+            renderCtx = CreateSwRenderContext(mpv);
+            if (renderCtx == 0 || LoadFile(mpv, path) < 0)
+            {
+                return false;
+            }
+
+            var deadline = Environment.TickCount64 + timeoutMs;
+            var fileLoaded = false;
+            var size = stackalloc int[2] { width, height };
+            var renderParams = stackalloc MpvRenderParam[5];
+            while (Environment.TickCount64 < deadline)
+            {
+                var ev = MpvNative.mpv_wait_event(mpv, 0.04);
+                if (ev is not null && ev->EventId != MpvEventNone)
+                {
+                    if (ev->EventId == MpvEventFileLoaded || ev->EventId == MpvEventVideoReconfig)
+                    {
+                        fileLoaded = true;
+                    }
+                    else if (ev->EventId == MpvEventEndFile)
+                    {
+                        var data = (MpvEventEndFileData*)ev->Data;
+                        if (data is not null && data->Reason == MpvEndFileReasonError)
+                        {
+                            return false;
+                        }
+                    }
+                }
+
+                if (!fileLoaded)
+                {
+                    continue;
+                }
+
+                var flags = MpvNative.mpv_render_context_update(renderCtx);
+                if ((flags & RenderUpdateFrame) == 0)
+                {
+                    continue;
+                }
+
+                var buffer = new byte[width * height * 4];
+                var format = "bgra\0"u8;
+                nint stride = width * 4;
+                fixed (byte* fmtPtr = format)
+                fixed (byte* bufPtr = buffer)
+                {
+                    renderParams[0] = new MpvRenderParam { Type = RenderParamSwSize, Data = (nint)size };
+                    renderParams[1] = new MpvRenderParam { Type = RenderParamSwFormat, Data = (nint)fmtPtr };
+                    renderParams[2] = new MpvRenderParam { Type = RenderParamSwStride, Data = (nint)(&stride) };
+                    renderParams[3] = new MpvRenderParam { Type = RenderParamSwPointer, Data = (nint)bufPtr };
+                    renderParams[4] = new MpvRenderParam { Type = RenderParamInvalid, Data = 0 };
+
+                    if (MpvNative.mpv_render_context_render(renderCtx, renderParams) >= 0)
+                    {
+                        bgra = buffer;
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DllNotFoundException)
+        {
+            Log.Warn($"LibMPV thumbnail capture failed for '{Path.GetFileName(path)}': {ex.Message}");
+            return false;
+        }
+        finally
+        {
+            if (renderCtx != 0)
+            {
+                MpvNative.mpv_render_context_free(renderCtx);
+            }
+
+            if (mpv != 0)
+            {
+                MpvNative.mpv_terminate_destroy(mpv);
+            }
+        }
+    }
+
     public void SetPaused(bool paused)
     {
         if (_paused == paused)

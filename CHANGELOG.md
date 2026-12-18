@@ -4,6 +4,18 @@ Formato: [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). Versionado
 
 ## [Unreleased]
 
+## [0.2.0-alpha] - 2026-12-18
+Rediseño visual profesional oscuro, nueva identidad artesanal, miniaturas de vídeo con respaldo LibMPV y actualizaciones automáticas para el repositorio público.
+
+### Added
+- **Miniaturas de vídeo con respaldo LibMPV (`VideoThumbnailer`)**: cuando Windows Explorer no puede generar vista previa por falta de códec (HEVC/H.265, AV1, 10-bit, MKV), AetherWall decodifica un fotograma real en segundo plano con `libmpv-2.dll` y lo guarda en caché PNG (`cache\thumbnails\`).
+- **Actualizador automático completo (instalado y portable)**: comprobación automática al iniciar y cada 45 minutos contra GitHub Releases público (`Alesimm/AetherWall`), banner superior claro «Actualización disponible» con botón **Actualizar ahora** y barra de progreso; en modo instalado aplica actualizaciones delta con Velopack y en modo portable descarga y lanza el instalador.
+- **Nuevo icono artesanal (`AetherWall.ico` multiresolución `16`–`256` px + `AetherWallMark.png`)**: diseño de grabado en linóleo (marco marfil, luna creciente, viento y sello *hanko* terracota).
+
+### Changed
+- **Rediseño visual de estudio oscuro**: eliminados los degradados violeta/cian y los textos de relleno; nueva paleta mate carbón (`#0E1012` / `#131518`), tinta marfil (`#EAE6DC`) y acento terracota (`#C24D3A`).
+- **Navegación y configuración reordenadas**: barra lateral fija (`Biblioteca`, `Colecciones`, `Configuración`, estado compacto del motor) y página dedicada de Configuración organizada en tarjetas (en lugar del *flyout* desplegable).
+
 ## [0.1.0-alpha] - 2026-12-15
 Hito M5 (Distribución y actualizaciones — **MVP completo**): instalador por usuario sin administrador con Velopack, actualizaciones automáticas desde la interfaz y desinstalación limpia.
 

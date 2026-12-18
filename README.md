@@ -6,7 +6,7 @@
 
 Imágenes · GIF animados · Vídeos · Fondos web y shaders · Varios monitores
 
-`Estado: v0.1.0-alpha (MVP completo). Imágenes, GIF/WebP animados, vídeos (incluyendo HEVC/H.265), fondos web aislados (.awp/.html) e instalador Velopack con actualizaciones automáticas.`
+`Estado: v0.2.0-alpha (repositorio público). Imágenes, GIF/WebP animados, vídeos (incluyendo HEVC/H.265 con vistas previas), fondos web aislados (.awp/.html), rediseño oscuro de estudio e instalador Velopack con actualizaciones automáticas.`
 
 </div>
 

@@ -48,6 +48,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Include="Assets\AetherWallMark.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\AetherWall.Core\AetherWall.Core.csproj" />
     <ProjectReference Include="..\AetherWall.Engine\AetherWall.Engine.csproj" />
   </ItemGroup>

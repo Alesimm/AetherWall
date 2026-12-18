@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using AetherWall.Core;
 using AetherWall.Engine;
@@ -51,8 +50,11 @@ public sealed partial class MainWindow : Window
     private readonly Library _library = Library.OpenDefault();
     private readonly JsonStore<AppState> _stateStore = Stores.State();
     private readonly DispatcherTimer _statusTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly DispatcherTimer _updateTimer = new() { Interval = TimeSpan.FromMinutes(45) };
     private readonly UpdateService _updates = new();
-    private Velopack.UpdateInfo? _pendingUpdate;
+    private UpdateCheckResult? _pendingUpdate;
+    private string _activeFilter = "all";
+    private bool _showingSettings;
     private bool _checkingOrUpdating;
     private IReadOnlyList<MonitorInfo> _monitors = [];
     private AppState _state;
@@ -71,9 +73,8 @@ public sealed partial class MainWindow : Window
         _state = _stateStore.Load();
         Gallery.ItemsSource = _items;
         VersionText.Text = UpdateService.CurrentVersion;
-        UpdateStatusText.Text = _updates.IsInstalled
-            ? $"{UpdateService.CurrentVersion} · Instalado (actualizaciones automáticas)"
-            : $"{UpdateService.CurrentVersion} · Modo portable";
+        SettingsModeText.Text = _updates.IsInstalled ? "Instalado" : "Modo portable";
+        UpdateStatusText.Text = $"{UpdateService.CurrentVersion} · Comprobando actualizaciones...";
 
         PauseBox.ItemsSource = PauseChoices;
         FitBox.ItemsSource = FitChoices;
@@ -82,6 +83,7 @@ public sealed partial class MainWindow : Window
         RefreshMonitors(force: true);
         RefreshCollectionFilter(selectedCollectionId: null);
         SyncOptionsFromState();
+        UpdateNavVisuals();
 
         foreach (var item in _library.Items)
         {
@@ -98,12 +100,17 @@ public sealed partial class MainWindow : Window
 
         _statusTimer.Tick += async (_, _) => await RefreshStatusAsync();
         _statusTimer.Start();
-        Closed += (_, _) => _statusTimer.Stop();
 
-        if (_updates.IsInstalled)
+        _updateTimer.Tick += async (_, _) => await CheckForUpdatesAsync(silent: true);
+        _updateTimer.Start();
+
+        Closed += (_, _) =>
         {
-            _ = CheckForUpdatesAsync(silent: true);
-        }
+            _statusTimer.Stop();
+            _updateTimer.Stop();
+        };
+
+        _ = CheckForUpdatesAsync(silent: true);
     }
 
     private MonitorInfo? SelectedSingleMonitor =>
@@ -221,8 +228,8 @@ public sealed partial class MainWindow : Window
 
         var monitor = SelectedSingleMonitor;
         ScopeHintText.Text = monitor is null
-            ? "Ajustes para todas las pantallas"
-            : $"Ajustes para Pantalla {monitor.ShortName}";
+            ? "Todas las pantallas"
+            : $"Pantalla {monitor.ShortName}";
         var pause = monitor is null ? _state.Pause : _state.GetPause(monitor.Id);
         var fit = monitor is null ? _state.Fit : _state.GetFit(monitor.Id);
         PauseBox.SelectedItem = PauseChoices.First(c => c.Value == pause);
@@ -257,14 +264,25 @@ public sealed partial class MainWindow : Window
 
             var file = await StorageFile.GetFileFromPathAsync(thumbPath);
             using var thumbnail = await file.GetThumbnailAsync(ThumbnailMode.SingleItem, 528, ThumbnailOptions.ResizeThumbnail);
-            if (thumbnail is null || thumbnail.Type != ThumbnailType.Image)
+            if (thumbnail is { Type: ThumbnailType.Image })
             {
+                var bitmap = new BitmapImage();
+                await bitmap.SetSourceAsync(thumbnail);
+                card.Thumbnail = bitmap;
                 return;
             }
 
-            var bitmap = new BitmapImage();
-            await bitmap.SetSourceAsync(thumbnail);
-            card.Thumbnail = bitmap;
+            // Windows Explorer cannot thumbnail codecs it lacks (e.g. HEVC/H.265, AV1, MKV).
+            // Fall back to our bundled libmpv software thumbnailer with on-disk PNG cache.
+            if (card.Kind == WallpaperKind.Video)
+            {
+                var cachedPng = await VideoThumbnailer.GetOrCreateAsync(card.Path);
+                if (!string.IsNullOrEmpty(cachedPng) && File.Exists(cachedPng))
+                {
+                    var bitmap = new BitmapImage(new Uri(cachedPng));
+                    card.Thumbnail = bitmap;
+                }
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException or ArgumentException)
         {
@@ -800,16 +818,61 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    // ---- search and filters ---------------------------------------------------------------
+    // ---- navigation, search and filters ---------------------------------------------------
+
+    private void OnNavFilterClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string tag })
+        {
+            _activeFilter = tag;
+            _showingSettings = false;
+            UpdateNavVisuals();
+            RefreshView();
+        }
+    }
+
+    private void OnNavSettingsClick(object sender, RoutedEventArgs e)
+    {
+        _showingSettings = true;
+        UpdateNavVisuals();
+    }
+
+    private void UpdateNavVisuals()
+    {
+        LibraryView.Visibility = _showingSettings ? Visibility.Collapsed : Visibility.Visible;
+        SettingsView.Visibility = _showingSettings ? Visibility.Visible : Visibility.Collapsed;
+
+        var activeBg = (Brush)Application.Current.Resources["StudioElevatedBrush"];
+        var activeFg = (Brush)Application.Current.Resources["StudioInkBrush"];
+        var mutedFg = (Brush)Application.Current.Resources["StudioMutedBrush"];
+        var transparent = new SolidColorBrush(Colors.Transparent);
+
+        Button[] filterButtons = [NavAllButton, NavFavoritesButton, NavImagesButton, NavVideosButton, NavWebButton];
+        foreach (var btn in filterButtons)
+        {
+            var isSelected = !_showingSettings && string.Equals(btn.Tag as string, _activeFilter, StringComparison.Ordinal);
+            btn.Background = isSelected ? activeBg : transparent;
+            btn.Foreground = isSelected ? activeFg : mutedFg;
+        }
+
+        NavSettingsButton.Background = _showingSettings ? activeBg : transparent;
+        NavSettingsButton.Foreground = _showingSettings ? activeFg : mutedFg;
+
+        ViewTitleText.Text = _activeFilter switch
+        {
+            "favorites" => "Favoritos",
+            "images" => "Imágenes",
+            "videos" => "Vídeos",
+            "web" => "Web",
+            _ => "Biblioteca",
+        };
+    }
 
     private void OnSearchChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args) => RefreshView();
 
-    private void OnFilterChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args) => RefreshView();
-
     private bool Matches(WallpaperItem item)
     {
-        var filter = FilterBar.SelectedItem?.Tag as string;
-        var inFilter = filter switch
+        var inFilter = _activeFilter switch
         {
             "favorites" => item.IsFavorite,
             "images" => item.Kind == WallpaperKind.Image,
@@ -837,7 +900,7 @@ public sealed partial class MainWindow : Window
         Process.Start(new ProcessStartInfo("explorer.exe", $"\"{AppPaths.LogsDir}\"") { UseShellExecute = false })?.Dispose();
     }
 
-    // ---- updates (Velopack) ---------------------------------------------------------------
+    // ---- updates (Velopack + GitHub Releases) ---------------------------------------------
 
     private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e) =>
         await CheckForUpdatesAsync(silent: false);
@@ -853,7 +916,7 @@ public sealed partial class MainWindow : Window
         CheckUpdatesButton.IsEnabled = false;
         if (!silent)
         {
-            UpdateStatusText.Text = "Buscando actualizaciones...";
+            UpdateStatusText.Text = "Comprobando...";
         }
 
         try
@@ -861,18 +924,23 @@ public sealed partial class MainWindow : Window
             var result = await _updates.CheckForUpdatesAsync();
             switch (result.Status)
             {
-                case UpdateCheckStatus.UpdateAvailable when result.UpdateInfo is not null:
-                    _pendingUpdate = result.UpdateInfo;
+                case UpdateCheckStatus.UpdateAvailable:
+                    _pendingUpdate = result;
                     UpdateStatusText.Text = result.Message;
-                    UpdateNotice.Message = $"Hay una nueva versión lista ({result.TargetVersion}). Al actualizar se reiniciará AetherWall.";
-                    UpdateNotice.IsOpen = true;
+                    UpdateBannerText.Text = $"Actualización disponible · {result.TargetVersion}";
+                    UpdateBanner.Visibility = Visibility.Visible;
+                    SettingsUpdateDot.Visibility = Visibility.Visible;
+                    SettingsInstallUpdateButton.Visibility = Visibility.Visible;
                     break;
-                case UpdateCheckStatus.PortableMode:
                 case UpdateCheckStatus.UpToDate:
+                    _pendingUpdate = null;
                     UpdateStatusText.Text = result.Message;
+                    UpdateBanner.Visibility = Visibility.Collapsed;
+                    SettingsUpdateDot.Visibility = Visibility.Collapsed;
+                    SettingsInstallUpdateButton.Visibility = Visibility.Collapsed;
                     break;
                 case UpdateCheckStatus.Error:
-                    if (!silent)
+                    if (!silent || UpdateStatusText.Text.Contains("Comprobando", StringComparison.Ordinal))
                     {
                         UpdateStatusText.Text = result.Message;
                     }
@@ -888,7 +956,7 @@ public sealed partial class MainWindow : Window
 
     private async void OnInstallUpdateClick(object sender, RoutedEventArgs e)
     {
-        if (_checkingOrUpdating || _pendingUpdate is not { } info)
+        if (_checkingOrUpdating || _pendingUpdate is not { } available)
         {
             return;
         }
@@ -896,18 +964,24 @@ public sealed partial class MainWindow : Window
         _checkingOrUpdating = true;
         CheckUpdatesButton.IsEnabled = false;
         InstallUpdateButton.IsEnabled = false;
+        SettingsInstallUpdateButton.IsEnabled = false;
         UpdateProgressBar.Value = 0;
         UpdateProgressBar.Visibility = Visibility.Visible;
+        UpdateBannerProgress.Value = 0;
+        UpdateBannerProgress.Visibility = Visibility.Visible;
         UpdateStatusText.Text = "Descargando actualización...";
+        UpdateBannerText.Text = $"Descargando {available.TargetVersion}...";
 
         try
         {
-            await _updates.DownloadAndApplyAsync(info, progress =>
+            await _updates.DownloadAndApplyAsync(available, progress =>
             {
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     UpdateProgressBar.Value = progress;
+                    UpdateBannerProgress.Value = progress;
                     UpdateStatusText.Text = $"Descargando actualización... {progress}%";
+                    UpdateBannerText.Text = $"Descargando {available.TargetVersion}... {progress}%";
                 });
             });
         }
@@ -915,10 +989,13 @@ public sealed partial class MainWindow : Window
         {
             Log.Error("Failed to download or apply update", ex);
             UpdateStatusText.Text = "No se pudo descargar la actualización.";
-            ShowNotice("No se pudo descargar o aplicar la actualización. Revisa los registros.");
+            UpdateBannerText.Text = $"Actualización disponible · {available.TargetVersion}";
+            ShowNotice("No se pudo descargar o aplicar la actualización.");
             UpdateProgressBar.Visibility = Visibility.Collapsed;
+            UpdateBannerProgress.Visibility = Visibility.Collapsed;
             CheckUpdatesButton.IsEnabled = true;
             InstallUpdateButton.IsEnabled = true;
+            SettingsInstallUpdateButton.IsEnabled = true;
             _checkingOrUpdating = false;
         }
     }
@@ -953,14 +1030,9 @@ public sealed partial class MainWindow : Window
         EmptyState.Visibility = libraryEmpty ? Visibility.Visible : Visibility.Collapsed;
         NoResults.Visibility = nothingFound ? Visibility.Visible : Visibility.Collapsed;
         Gallery.Visibility = libraryEmpty || nothingFound ? Visibility.Collapsed : Visibility.Visible;
-        FilterRow.Visibility = libraryEmpty ? Visibility.Collapsed : Visibility.Visible;
-        SubtitleText.Text = (_all.Count, visible.Count) switch
-        {
-            (0, _) => "Añade tus primeros fondos",
-            (1, 1) => "1 fondo · haz clic para aplicarlo",
-            var (total, shown) when total == shown => $"{total} fondos · haz clic en uno para aplicarlo",
-            var (total, shown) => $"{shown} de {total} fondos",
-        };
+        CountBadgeText.Text = visible.Count == _all.Count
+            ? _all.Count.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : $"{visible.Count} / {_all.Count}";
         _ = RefreshStatusAsync();
     }
 
@@ -979,19 +1051,11 @@ public sealed partial class MainWindow : Window
             var running = EngineHost.IsRunning();
             IpcResponse? ipc = running ? await IpcClient.SendAsync(new IpcRequest(IpcCommands.Status)) : null;
 
-            var active = ipc?.ActiveMonitors ?? _monitors.Count(m => _state.TryGetAssignment(m.Id, m.DeviceName, out _));
             var ramMb = ipc is { WorkingSetBytes: > 0 } ? $" · {ipc.WorkingSetBytes / (1024 * 1024)} MB" : string.Empty;
-            var deepNote = ipc is { DeepSuspendedMonitors: > 0 } ? " · en suspensión profunda" : string.Empty;
+            var deepNote = ipc is { DeepSuspendedMonitors: > 0 } ? " · pausa" : string.Empty;
 
-            StatusDot.Fill = new SolidColorBrush(running ? ColorHelper.FromArgb(255, 74, 222, 128) : ColorHelper.FromArgb(255, 120, 120, 120));
-            StatusText.Text = (running, active) switch
-            {
-                (true, 1) => $"Motor activo{ramMb}{deepNote} · fondo en 1 pantalla · puedes cerrar esta ventana",
-                (true, > 1) => $"Motor activo{ramMb}{deepNote} · fondo en {active} pantallas · puedes cerrar esta ventana",
-                (true, _) => $"Motor activo{ramMb}",
-                (false, > 0) => "Motor detenido · haz clic en un fondo para volver a activarlo",
-                _ => "Sin fondo activo · se muestra el fondo normal de Windows",
-            };
+            StatusDot.Fill = new SolidColorBrush(running ? ColorHelper.FromArgb(255, 74, 222, 128) : ColorHelper.FromArgb(255, 95, 102, 112));
+            StatusText.Text = running ? $"Activo{ramMb}{deepNote}" : "Inactivo";
 
             var sourceProblems = ipc?.Problems ?? _statusStore.Load().Problems;
             var problems = sourceProblems.Where(p => _state.Assignments.Values.Any(a => SamePath(a, p.File))).ToList();

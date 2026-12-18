@@ -81,4 +81,89 @@ public static class UpdateConfig
         var info = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         return FormatDisplayVersion(info, assembly.GetName().Version);
     }
+
+    /// <summary>
+    /// Compares two SemVer-like tags/versions (with optional leading 'v', prerelease suffix, and '+sha' metadata).
+    /// Returns true when <paramref name="candidate"/> is strictly newer than <paramref name="current"/>.
+    /// </summary>
+    public static bool IsNewerVersion(string? candidate, string? current)
+    {
+        if (!TryParseSemVer(candidate, out var cMajor, out var cMinor, out var cPatch, out var cPre)
+            || !TryParseSemVer(current, out var curMajor, out var curMinor, out var curPatch, out var curPre))
+        {
+            return false;
+        }
+
+        if (cMajor != curMajor)
+        {
+            return cMajor > curMajor;
+        }
+
+        if (cMinor != curMinor)
+        {
+            return cMinor > curMinor;
+        }
+
+        if (cPatch != curPatch)
+        {
+            return cPatch > curPatch;
+        }
+
+        // Release (no prerelease) > prerelease for the same major.minor.patch.
+        if (string.IsNullOrEmpty(cPre) && !string.IsNullOrEmpty(curPre))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrEmpty(cPre) && string.IsNullOrEmpty(curPre))
+        {
+            return false;
+        }
+
+        return string.Compare(cPre, curPre, StringComparison.OrdinalIgnoreCase) > 0;
+    }
+
+    private static bool TryParseSemVer(string? raw, out int major, out int minor, out int patch, out string prerelease)
+    {
+        major = minor = patch = 0;
+        prerelease = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var s = raw.Trim();
+        if (s.StartsWith('v') || s.StartsWith('V'))
+        {
+            s = s[1..];
+        }
+
+        var plus = s.IndexOf('+', StringComparison.Ordinal);
+        if (plus >= 0)
+        {
+            s = s[..plus];
+        }
+
+        var dash = s.IndexOf('-', StringComparison.Ordinal);
+        if (dash >= 0)
+        {
+            prerelease = s[(dash + 1)..];
+            s = s[..dash];
+        }
+
+        var parts = s.Split('.');
+        if (parts.Length < 2
+            || !int.TryParse(parts[0], System.Globalization.CultureInfo.InvariantCulture, out major)
+            || !int.TryParse(parts[1], System.Globalization.CultureInfo.InvariantCulture, out minor))
+        {
+            return false;
+        }
+
+        if (parts.Length >= 3 && !int.TryParse(parts[2], System.Globalization.CultureInfo.InvariantCulture, out patch))
+        {
+            return false;
+        }
+
+        return true;
+    }
 }
