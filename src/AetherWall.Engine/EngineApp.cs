@@ -279,7 +279,7 @@ internal sealed unsafe class EngineApp
 
     private static void OpenApp()
     {
-        if (Environment.ProcessPath is { } exe)
+        if (EngineHost.ResolveAppExecutable() is { } exe)
         {
             try
             {

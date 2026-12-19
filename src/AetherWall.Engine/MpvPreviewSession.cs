@@ -126,6 +126,9 @@ public sealed unsafe class MpvPreviewSession : IDisposable
             MpvVideoPlayer.SetOption(mpv, "framedrop", "vo");
             MpvVideoPlayer.SetOption(mpv, "keepaspect", "yes");
             MpvVideoPlayer.SetOption(mpv, "panscan", "1.0");
+            MpvVideoPlayer.SetOption(mpv, "demuxer-max-bytes", "8MiB");
+            MpvVideoPlayer.SetOption(mpv, "demuxer-max-back-bytes", "2MiB");
+            MpvVideoPlayer.SetOption(mpv, "vd-lavc-threads", "2");
             MpvVideoPlayer.SetOption(mpv, "config", "no");
             MpvVideoPlayer.SetOption(mpv, "load-scripts", "no");
             MpvVideoPlayer.SetOption(mpv, "osc", "no");

@@ -24,6 +24,16 @@ New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 dotnet publish "$repo\src\AetherWall.App" -c Release -r win-x64 -p:AetherWallPortable=false -p:DebugType=none -p:DebugSymbols=false -o $publishDir --nologo -v q
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed ($LASTEXITCODE)" }
 
+# Publica AetherWallEngine.exe en NativeAOT si VS Build Tools C++ está disponible (6 MB aprox., menor RAM en reposo).
+$hasVsCpp = (Test-Path 'D:\VSBuildTools\VC\Tools\MSVC') -or (Get-Command cl.exe -ErrorAction SilentlyContinue)
+$engineOut = Join-Path $env:AETHERWALL_ARTIFACTS 'engine-aot-publish'
+if ($hasVsCpp) {
+    if (Test-Path $engineOut) { Remove-Item $engineOut -Recurse -Force }
+    dotnet publish "$repo\src\AetherWall.Engine.Host\AetherWall.Engine.Host.csproj" -c Release -r win-x64 -o $engineOut --nologo -v q
+    if ($LASTEXITCODE -ne 0) { throw "NativeAOT engine publish failed ($LASTEXITCODE)" }
+    Copy-Item (Join-Path $engineOut 'AetherWallEngine.exe') (Join-Path $publishDir 'AetherWallEngine.exe') -Force
+}
+
 # Restore repo-local vpk tool (.config/dotnet-tools.json) without any global install.
 Push-Location $repo
 try {

@@ -101,7 +101,7 @@ internal sealed class WebRenderer : IWallpaperRenderer
 
     private void LaunchHost()
     {
-        if (_resolved is null || _process is not null || Environment.ProcessPath is not { } exe)
+        if (_resolved is null || _process is not null || EngineHost.ResolveAppExecutable() is not { } exe)
         {
             return;
         }

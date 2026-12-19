@@ -40,6 +40,23 @@ Proceso medido: el motor (`AetherWall.exe --engine`) con la interfaz cerrada, co
 
 **Motor instalado en espera (referencia real):** `AetherWall.exe` (PID en segundo plano con pausa profunda/reposo) marcó 23,3 MB WS / 119,2 MB privada / 51 hilos.
 
+## Optimización `libmpv` GPU directo + `AetherWallEngine.exe` NativeAOT (2026-12-19)
+
+Cambios medidos en `DEV-1` (mismo material sintético, 1080p60):
+1. `MpvVideoPlayer` ahora renderiza directo por GPU (`wid` + `vo=gpu` + `gpu-api=d3d11` + `hwdec=auto-safe` + `fbo-format=rgba8` + `bilinear`, `demuxer-max-bytes=16MiB`, `vd-lavc-threads=2`) en lugar de copiar fotogramas BGRA por CPU.
+2. `AetherWallEngine.exe` (`src/AetherWall.Engine.Host`, **6,04 MB** NativeAOT) compila con 0 advertencias/errores usando VS Build Tools C++ (`D:\VSBuildTools`).
+
+| Escenario | Motor | CPU media | RAM (WS / privada) | GPU 3D | GPU Decode | VRAM | Hilos |
+|---|---|---:|---:|---:|---:|---:|---:|
+| HEVC 4K (`libmpv`, activo) | `AetherWall.exe --engine` (sw BGRA, antes) | 10,79 % | 161 / 422 MB | 12,04 % | 11,71 % | 364 MB | 102 |
+| HEVC 4K (`libmpv`, activo) | `AetherWall.exe --engine` (`gpu-d3d11`, `rgba16f`) | 0,93 % | 107 / 506 MB | 3,25 % | 10,51 % | 593 MB | 75 |
+| HEVC 4K (`libmpv`, activo) | `AetherWall.exe --engine` (`gpu-d3d11`, `rgba8`) | 1,12 % | 114 / 345 MB | 0,67 % | 10,48 % | 423 MB | 75 |
+| Imagen PNG 4K | `AetherWallEngine.exe` (NativeAOT) | 0,00 % | 1 / 68 MB | 0,00 % | 0,00 % | 17 MB | 54 |
+| H.264 1080p (MF, activo) | `AetherWallEngine.exe` (NativeAOT) | 0,46 % | 41 / 157 MB | 0,07 % | 5,05 % | 131 MB | 45 |
+| H.264 4K (MF, activo) | `AetherWallEngine.exe` (NativeAOT) | 0,47 % | 75 / 323 MB | 0,55 % | 15,82 % | 483 MB | 45 |
+| HEVC 4K (`libmpv`, activo) | `AetherWallEngine.exe` (NativeAOT + `gpu-d3d11`) | 0,73 % | 115 / 360 MB | 1,17 % | 10,36 % | 431 MB | 72 |
+| H.264 1080p (MF, en pausa) | `AetherWallEngine.exe` (NativeAOT) | 0,01 % | 7 / 123 MB | 0,00 % | 0,00 % | 72 MB | 33 |
+
 Las dos primeras filas son las mediciones originales de 0.0.1 (otro material de prueba). El resto se midió el mismo día con el mismo material sintético; las de 0.0.1 usan el ejecutable portable publicado.
 
 GIF durante la primera vuelta, mientras se decodifica (2560×1440, caso extremo, 2 s de muestra): 4,69 % de CPU (56 % de un núcleo). Sin caché, decodificando siempre, ese mismo GIF costaba 11,72 % en compilación *Debug*. WIC tarda 2,0–2,5 ms por fotograma de 640×360 y 66–70 ms por fotograma de 2560×1440.
@@ -69,6 +86,6 @@ Una rejilla de 1 px a 4K queda en gris uniforme con imagen y con vídeo, en las 
 - **La RAM sigue sin cumplir el presupuesto** en ningún escenario. No se ha trabajado en ello en 0.0.2. Causas probables, sin perfilar: el runtime de .NET con JIT, el driver de Direct3D dentro del proceso (≈50 hilos) y la canalización de Media Foundation. Vías, por orden de coste: (1) NativeAOT; (2) para imágenes fijas, evitar el dispositivo Direct3D por hardware; (3) perfilar la memoria nativa de Media Foundation; (4) soltar el reproductor en pausas largas.
 - **Actualización 2026-12-19 (`0.6.1-alpha*`):**
   - El *working set* cayó mucho gracias a `ProcessTuning` (PNG 4K: 107→15 MB, H.264 1080p activo: 187→56 MB, H.264 4K activo: 339→93 MB), aunque la memoria **privada** sigue parecida porque la base (.NET runtime + JIT + Direct3D) no cambió.
-  - **Mayor cuello de botella encontrado:** el *fallback* `libmpv` en **HEVC 4K** consume **10,79 % CPU, 12,04 % GPU 3D, 422 MB privada y 102 hilos** (40× más CPU y 28× más GPU 3D que H.264 4K por Media Foundation). La causa no es C#, sino la ruta software `vo=libmpv` + `hwdec=auto-copy` subiendo fotogramas BGRA a Direct3D en cada frame. Pasar `libmpv` a renderizado directo por GPU (o evitar esa copia en CPU) dará una mejora mucho mayor que cambiar de lenguaje.
-  - **NativeAOT (estado):** `AetherWall.Core` ya tiene `IsAotCompatible=true` y `AetherWall.Engine` no usa reflexión dinámica (JSON con *source generator* y callbacks con `[UnmanagedCallersOnly]`). Falta instalar VS Build Tools C++ (gratuito, requiere aprobación previa) para compilar y medir un `AetherWall.Engine.exe` nativo separado.
+  - **Resuelto el mayor cuello de botella:** pasar `libmpv` a renderizado directo D3D11 (`rgba8` + `bilinear`) bajó HEVC 4K de **10,79 % CPU / 12,04 % GPU 3D / 422 MB privada / 102 hilos** a **0,73–1,12 % CPU / 0,67–1,17 % GPU 3D / 345–360 MB privada / 72–75 hilos**.
+  - **NativeAOT listo y medido:** `AetherWallEngine.exe` (6,04 MB) compiló al primer intento con VS Build Tools C++ en `D:\VSBuildTools`, reduciendo *working set* en 11–18 MB e hilos en 3–6 en todos los escenarios (PNG 4K: 1 MB WS, pausa 1080p: 7 MB WS / 33 hilos). `MainWindow.EnsureEngine()` y `eng/pack.ps1` lo usan automáticamente cuando está presente.
   - Falta medir: AV1/VP9, vídeo en el monitor de 165 Hz, dos vídeos a la vez, un GIF real largo y un equipo modesto.

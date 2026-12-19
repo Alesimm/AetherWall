@@ -800,7 +800,11 @@ public sealed partial class MainWindow : Window, IDisposable
 
         try
         {
-            Process.Start(new ProcessStartInfo(exe, EngineHost.CommandLineSwitch) { UseShellExecute = false })?.Dispose();
+            var nativeEngine = Path.Combine(AppContext.BaseDirectory, EngineHost.NativeExeName);
+            var startInfo = File.Exists(nativeEngine)
+                ? new ProcessStartInfo(nativeEngine) { UseShellExecute = false }
+                : new ProcessStartInfo(exe, EngineHost.CommandLineSwitch) { UseShellExecute = false };
+            Process.Start(startInfo)?.Dispose();
         }
         catch (System.ComponentModel.Win32Exception ex)
         {
