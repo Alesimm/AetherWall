@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AetherWall.App/AetherWall.App.csproj">
+      <Platform Project="x64" />
+    </Project>
+    <Project Path="src/AetherWall.Core/AetherWall.Core.csproj" />
+    <Project Path="src/AetherWall.Engine/AetherWall.Engine.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AetherWall.Core.Tests/AetherWall.Core.Tests.csproj" />
+    <Project Path="tests/AetherWall.Engine.Tests/AetherWall.Engine.Tests.csproj" />
+  </Folder>
+</Solution>

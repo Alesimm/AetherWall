@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- CA1806: most Win32 calls here are best-effort by design. CA1001: EngineApp cleans up at the end of Run(). -->
+    <NoWarn>$(NoWarn);CA1806;CA1001</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Direct3D 11 bindings: uploads still images to the GPU so the desktop compositor can show them. -->
+    <PackageReference Include="Vortice.Direct3D11" />
+    <!-- Isolated WebView2 host for web wallpapers (M4). -->
+    <PackageReference Include="Microsoft.Web.WebView2" />
+    <!-- Fallback video decoder/player (LGPL-2.1) for codecs Windows Media Foundation lacks (e.g. HEVC/H.265). -->
+    <PackageReference Include="Endpne.LibMPV.Windows" GeneratePathProperty="true" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('$(PkgEndpne_LibMPV_Windows)\build\x64\libmpv-2.dll')">
+    <Content Include="$(PkgEndpne_LibMPV_Windows)\build\x64\libmpv-2.dll">
+      <Link>libmpv\win-x64\libmpv-2.dll</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="AetherWall.Engine.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AetherWall.Core\AetherWall.Core.csproj" />
+  </ItemGroup>
+</Project>
