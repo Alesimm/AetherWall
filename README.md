@@ -1,68 +1,119 @@
 <div align="center">
 
+<img src="src/AetherWall.App/Assets/AetherWallMark.png" alt="Logo de AetherWall" width="96" height="96" />
+
 # AetherWall
 
-**Fondos de pantalla vivos para Windows 11: bonitos, ligeros y fáciles de usar.**
+**Fondos de pantalla animados para Windows 11: ligeros, seguros y 100 % gratis.**
 
-Imágenes · GIF animados · Vídeos · Fondos web y shaders · Varios monitores
+Imágenes · GIF y WebP animados · Vídeos (GPU / HEVC / WebM / MKV) · Fondos web aislados · Varios monitores
 
-`Estado: v0.6.0-alpha (M0–M6 completos). Imágenes, GIF/WebP animados, vídeos (incluyendo HEVC/H.265 con vistas previas), fondos web aislados (.awp/.html), Descubrir con Workshop animado (14 MP4 MIT) + Wallhaven SFW, vista previa al pasar el ratón e instalador Velopack con actualizaciones automáticas.`
+<p>
+  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión (v0.7.0-alpha)</strong></a>
+  ·
+  <a href="docs/USER_GUIDE.md">Guía de uso</a>
+  ·
+  <a href="docs/BENCHMARKS.md">Rendimiento medido</a>
+  ·
+  <a href="SECURITY.md">Seguridad</a>
+</p>
 
 </div>
 
 ---
 
-## La idea
+## Qué es AetherWall
 
-AetherWall es una aplicación de escritorio para Windows 11 que convierte tu escritorio en algo vivo: pones un vídeo, una animación, un GIF o una escena web como fondo, **detrás de los iconos**, en uno o en todos tus monitores.
+AetherWall pone imágenes, GIF, WebP animados, vídeos o escenas web **detrás de los iconos del escritorio** en Windows 11, en uno o en varios monitores.
 
-Tiene tres pilares:
+La idea es simple:
 
-1. **Fácil de usar.** Abres la app, ves tu galería de fondos, haces clic en uno y se aplica. Arrastras un archivo para añadirlo. Sin menús complicados.
-2. **No molesta.** Si abres un juego o una app a pantalla completa, bloqueas el PC o se apaga el monitor, el fondo **se detiene de verdad** y libera memoria y GPU. Cerrar la ventana de la app no detiene los fondos: queda un proceso mínimo en la bandeja del sistema.
-3. **Seguro con los juegos.** Es una app normal de Windows: no inyecta nada en otros procesos, no usa hooks ni drivers y no interfiere con los anticheats.
+- **Fácil de usar:** abres la app, eliges un fondo (o arrastras archivos) y se aplica al instante.
+- **No estorba:** cuando juegas, pones una ventana a pantalla completa, bloqueas el PC o apagas el monitor, el fondo se pausa y libera recursos.
+- **Seguro con tus juegos:** es una aplicación normal de Windows por usuario. No pide administrador, no inyecta código, no usa hooks ni drivers y no choca con anticheats.
+- **Siempre gratis:** sin suscripciones, sin cuentas y sin servicios de pago.
 
-## Instalar o probar
+---
 
-Descarga **`AetherWall-win-Setup.exe`** (instalador por usuario sin permisos de administrador, con actualizaciones automáticas) o **`AetherWall.exe`** (versión portable sin instalación) desde *Releases*, ábrelo, añade una imagen, vídeo o fondo web y haz clic en él. Detalles y limitaciones: [docs/INSTALLATION.md](docs/INSTALLATION.md) y [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
+## Descarga e instalación
 
-## Qué podrá hacer
+1. Ve a la sección de [**Releases**](https://github.com/Alesimm/AetherWall/releases/latest) (también visible en el panel derecho del repositorio).
+2. Descarga **`AetherWall-win-Setup.exe`**.
+3. Ábrelo: se instala solo para tu usuario (sin permisos de administrador) y recibe actualizaciones automáticas mediante Velopack.
 
-| | Funcionalidad | Fase |
+**Requisitos:** Windows 11 (x64).
+
+---
+
+## Qué incluye ahora (`v0.7.0-alpha`)
+
+| Área | Estado | Detalle |
 |---|---|---|
-| 🖼️ | Imágenes (JPG, PNG, WebP, AVIF, BMP) | ✅ Prototipo |
-| 🎞️ | GIF y WebP animados | ✅ Prototipo |
-| 🎬 | Vídeos (MP4, WebM, MKV, MOV) con decodificación por GPU | ✅ Prototipo |
-| 🖥️ | Un fondo distinto por monitor, o el mismo en todos | ✅ Prototipo |
-| ⏸️ | Pausa inteligente y suspensión profunda: ventanas, pantalla completa, bloqueo, pantalla apagada | ✅ Prototipo |
-| 📐 | Ajuste y pausa por pantalla o global (rellenar, ajustar, estirar, centrar) | ✅ Prototipo |
-| 🚀 | Inicio con Windows (opcional) | ✅ Prototipo |
-| 📚 | Biblioteca en SQLite (añadir, quitar, aplicar, colecciones) | ✅ Prototipo |
-| ⭐ | Favoritos, filtros, colecciones y búsqueda | ✅ Prototipo |
-| ⚡ | Perfiles Eco / Equilibrado / Alto rendimiento (EcoQoS + suspensión profunda) | ✅ Prototipo |
-| 🌐 | Fondos web (HTML/CSS/JS/WebGL y paquetes `.awp`) en un entorno aislado | ✅ Prototipo |
-| 📦 | Instalador sin permisos de administrador y actualizaciones automáticas | ✅ MVP (`0.1.0-alpha`) |
-| 🔎 | Descubrir y Workshop integrado (Wallhaven SFW + 14 vídeos animados MIT + preview 2 s) | ✅ M6 (`0.6.0-alpha`) |
-| ✨ | Shaders nativos y fondos interactivos con el ratón | Después |
-| 🧩 | Plugins | Futuro |
+| Imágenes | ✅ Listo | JPG, PNG, WebP, AVIF, BMP, TIFF |
+| Animaciones | ✅ Listo | GIF y WebP animados con caché en GPU |
+| Vídeos | ✅ Listo | MP4, WebM, MKV, MOV, AVI vía Media Foundation o `libmpv` en GPU directa (D3D11) |
+| Vista previa | ✅ Listo | Panel flotante tras `550 ms` con reproducción real en bucle (`libmpv`) para vídeos, GIF y WebP |
+| Fondos web | ✅ Listo | `.awp` y `.html` aislados en proceso WebView2 aparte con aprobación previa |
+| Varios monitores | ✅ Listo | Fondo y modo de ajuste distinto por pantalla (rellenar, ajustar, estirar, centrar) |
+| Pausa inteligente | ✅ Listo | Por ventanas cubiertas, pantalla completa, bloqueo, suspensión y pantalla apagada |
+| Biblioteca | ✅ Listo | SQLite local, favoritos, filtros, búsqueda y colecciones |
+| Descubrir | ✅ Listo | Catálogo Workshop gratuito (14 MP4 MIT) + Wallhaven SFW |
+| Rendimiento | ✅ Listo | Motor separado **`AetherWallEngine.exe` (NativeAOT, 6,04 MB)** y perfiles Eco / Equilibrado / Alto rendimiento |
+| Interfaz | ✅ Listo | WinUI 3 oscura (obsidiana/coral), barra lateral desplegable, modales y animación de bienvenida |
+| Actualizaciones | ✅ Listo | Instalador y feed automático de Velopack en GitHub Releases |
+| Shaders HLSL / Plugins | 🔜 Futuro | Planeados para próximas etapas (M7–M8) |
 
-## Cómo está hecho
+---
 
-- **C# / .NET 10**: un único lenguaje para todo el proyecto.
-- **WinUI 3**: interfaz nativa de Windows 11, minimalista y en modo oscuro.
-- **Windows.UI.Composition + Media Foundation + Direct3D 11**: la GPU decodifica el vídeo y Windows lo compone; no hay bucle de render.
-- **WebView2**: fondos web, cada uno en un proceso aislado.
-- **Velopack**: instalador y actualizaciones.
+## Rendimiento real medido
 
-Hay dos piezas principales: el **motor**, un proceso en segundo plano que muestra los fondos, y la **app**, la ventana que solo se abre cuando quieres elegir o configurar algo. En el prototipo son el mismo `AetherWall.exe` en dos modos. Los detalles están en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Mediciones tomadas en `DEV-1` (Ryzen 5 5600G, RTX 4060, monitor 1080p60). Detalles completos en [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
-## Documentación
+| Escenario (`AetherWallEngine.exe` NativeAOT) | CPU | RAM (WS / privada) | GPU 3D | Hilos |
+|---|---:|---:|---:|---:|
+| Imagen PNG 4K | 0,00 % | 1 / 68 MB | 0,00 % | 54 |
+| Vídeo H.264 1080p en pausa | 0,01 % | 7 / 123 MB | 0,00 % | 33 |
+| Vídeo H.264 1080p activo (MF) | 0,46 % | 41 / 157 MB | 0,07 % | 45 |
+| Vídeo H.264 4K activo (MF) | 0,47 % | 75 / 323 MB | 0,55 % | 45 |
+| Vídeo HEVC 4K activo (`libmpv` GPU D3D11) | 0,73 % | 115 / 360 MB | 1,17 % | 72 |
 
-- [Roadmap](docs/ROADMAP.md) · [Tareas](TASKS.md) · [Changelog](CHANGELOG.md)
-- [Arquitectura](docs/ARCHITECTURE.md) · [Stack](docs/TECH_STACK.md) · [Investigación](docs/RESEARCH.md) · [Decisiones (ADR)](docs/DECISIONS/)
-- [Rendimiento](docs/PERFORMANCE.md) · [Seguridad](docs/SECURITY.md) · [Compatibilidad con juegos](docs/GAMING_COMPATIBILITY.md)
-- [Compilar](docs/BUILDING.md) · [Instalar](docs/INSTALLATION.md) · [Guía de usuario](docs/USER_GUIDE.md)
+*(En HEVC 4K, pasar `libmpv` a D3D11 directo bajó la CPU de **10,79 % → 0,73 %** y la GPU 3D de **12,04 % → 1,17 %**.)*
 
-## Licencia
+---
 
-Código abierto bajo licencia [MIT](LICENSE). El repositorio es privado: se comparte con amigos invitados.
+## Cómo está organizado
+
+- **`src/AetherWall.Core`** — lógica compartida sin Win32 (biblioteca SQLite, configuración, IPC, proveedores de contenido). Compatible con NativeAOT.
+- **`src/AetherWall.Engine`** — motor de escritorio (`Progman`/Composition, Media Foundation, `libmpv` D3D11, GIF/WebP, pausa inteligente).
+- **`src/AetherWall.Engine.Host`** — binario nativo **`AetherWallEngine.exe`** (NativeAOT) para minimizar consumo en segundo plano.
+- **`src/AetherWall.App`** — interfaz WinUI 3 bajo demanda y host WebView2 aislado (`--webhost`).
+- **`tests/`** — 135 pruebas automatizadas en `AetherWall.Core.Tests` y `AetherWall.Engine.Tests`.
+
+---
+
+## Compilar desde el código
+
+Necesitas el SDK de **.NET 10** en Windows 11 (y Visual Studio Build Tools C++ solo si quieres generar `AetherWallEngine.exe` en NativeAOT):
+
+```powershell
+dotnet build AetherWall.slnx -c Release -warnaserror
+dotnet test --solution AetherWall.slnx -c Release --no-build
+```
+
+Más detalles en [docs/BUILDING.md](docs/BUILDING.md) y [CONTRIBUTING.md](CONTRIBUTING.md).
+
+---
+
+## Documentación útil
+
+- **Uso e instalación:** [Guía de usuario](docs/USER_GUIDE.md) · [Instalación](docs/INSTALLATION.md) · [Changelog](CHANGELOG.md)
+- **Diseño:** [Arquitectura](docs/ARCHITECTURE.md) · [Decisiones (ADR)](docs/DECISIONS/) · [Roadmap](docs/ROADMAP.md)
+- **Calidad y seguridad:** [Seguridad](SECURITY.md) · [Política detallada](docs/SECURITY.md) · [Compatibilidad con juegos](docs/GAMING_COMPATIBILITY.md) · [Modelo de amenazas](docs/THREAT_MODEL.md) · [Benchmarks](docs/BENCHMARKS.md)
+
+---
+
+## Licencia y terceros
+
+- **AetherWall:** código abierto bajo licencia [MIT](LICENSE).
+- **Componentes de terceros:** `libmpv` (LGPL-2.1, enlazado dinámicamente como `libmpv-2.dll`), `Velopack` (MIT), `Vortice.Windows` (MIT) y `Microsoft.Data.Sqlite` (MIT).
+- **Contribuciones:** revisa [CONTRIBUTING.md](CONTRIBUTING.md) y [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).

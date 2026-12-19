@@ -20,3 +20,11 @@ secrets.json
 # OS
 Thumbs.db
 desktop.ini
+# Local tooling notes (keep on local disk only)
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.claude/
+.agents/
+.cursor/
+.codex/
