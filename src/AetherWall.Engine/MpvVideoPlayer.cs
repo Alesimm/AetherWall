@@ -23,19 +23,19 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
 
     private const int MpvFormatFlag = 3;
     private const int MpvFormatDouble = 5;
-    private const int MpvEventNone = 0;
-    private const int MpvEventEndFile = 7;
-    private const int MpvEventFileLoaded = 8;
-    private const int MpvEventVideoReconfig = 17;
-    private const int MpvEndFileReasonError = 4;
+    internal const int MpvEventNone = 0;
+    internal const int MpvEventEndFile = 7;
+    internal const int MpvEventFileLoaded = 8;
+    internal const int MpvEventVideoReconfig = 17;
+    internal const int MpvEndFileReasonError = 4;
 
-    private const int RenderParamInvalid = 0;
+    internal const int RenderParamInvalid = 0;
     private const int RenderParamApiType = 1;
-    private const int RenderParamSwSize = 17;
-    private const int RenderParamSwFormat = 18;
-    private const int RenderParamSwStride = 19;
-    private const int RenderParamSwPointer = 20;
-    private const ulong RenderUpdateFrame = 1;
+    internal const int RenderParamSwSize = 17;
+    internal const int RenderParamSwFormat = 18;
+    internal const int RenderParamSwStride = 19;
+    internal const int RenderParamSwPointer = 20;
+    internal const ulong RenderUpdateFrame = 1;
 
     private static readonly Lazy<bool> LibraryPresent = new(ProbeLibrary);
 
@@ -52,11 +52,13 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
     private readonly Action<string> _onFailed;
     private readonly Lock _bufferLock = new();
 
-    private byte[] _backBuffer;
-    private byte[] _frontBuffer;
+    private byte[] _backBuffer = [];
+    private byte[] _frontBuffer = [];
     private bool _hasPendingFrame;
     private CompositionDrawingSurface? _surface;
     private CompositionSurfaceBrush? _brush;
+    private nint _videoHwnd;
+    private bool _gpuHwndMode;
 
     private Thread? _worker;
     private AutoResetEvent? _wakeup;
@@ -103,9 +105,14 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         _onReady = onReady;
         _onFailed = onFailed;
 
-        var byteCount = _width * _height * 4;
-        _backBuffer = new byte[byteCount];
-        _frontBuffer = new byte[byteCount];
+        _videoHwnd = Native.CreateWindowExW(
+            Native.WS_EX_TRANSPARENT | Native.WS_EX_NOACTIVATE,
+            WindowClass.Name,
+            "AetherWall LibMPV",
+            Native.WS_CHILD | Native.WS_VISIBLE | Native.WS_DISABLED | Native.WS_CLIPSIBLINGS,
+            0, 0, _width, _height,
+            _hwnd, 0, Native.GetModuleHandleW(null), 0);
+        _gpuHwndMode = _videoHwnd != 0;
 
         StartWorker();
     }
@@ -352,6 +359,12 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
     {
         _disposed = true;
         StopWorker();
+        if (_videoHwnd != 0 && Native.IsWindow(_videoHwnd))
+        {
+            Native.DestroyWindow(_videoHwnd);
+        }
+
+        _videoHwnd = 0;
         try
         {
             _visuals.Content.Brush = null;
@@ -435,6 +448,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         nint mpv = 0;
         nint renderCtx = 0;
         var selfHandle = GCHandle.Alloc(this);
+        var useGpuHwnd = _gpuHwndMode && _videoHwnd != 0;
 
         try
         {
@@ -445,15 +459,44 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
                 return;
             }
 
-            SetOption(mpv, "vo", "libmpv");
-            SetOption(mpv, "hwdec", "auto-copy");
+            if (useGpuHwnd)
+            {
+                SetOption(mpv, "wid", _videoHwnd.ToString(CultureInfo.InvariantCulture));
+                SetOption(mpv, "vo", "gpu");
+                SetOption(mpv, "gpu-api", "d3d11");
+                SetOption(mpv, "hwdec", "auto-safe");
+                SetOption(mpv, "d3d11-flip", "yes");
+                SetOption(mpv, "gpu-sw", "no");
+                // Evitar FBO de 16 bits por canal (rgba16f) y filtros pesados en fondos 4K: baja VRAM y GPU 3D.
+                SetOption(mpv, "fbo-format", "rgba8");
+                SetOption(mpv, "dither", "no");
+                SetOption(mpv, "scale", "bilinear");
+                SetOption(mpv, "cscale", "bilinear");
+                SetOption(mpv, "dscale", "bilinear");
+                SetOption(mpv, "correct-downscaling", "no");
+            }
+            else
+            {
+                SetOption(mpv, "vo", "libmpv");
+                SetOption(mpv, "hwdec", "auto-copy");
+                SetOption(mpv, "sw-fast", "yes");
+            }
+
+            // Limitar caché y número de hilos para reducir consumo de RAM y CPU en segundo plano.
+            SetOption(mpv, "cache", "no");
+            SetOption(mpv, "demuxer-max-bytes", "16MiB");
+            SetOption(mpv, "demuxer-max-back-bytes", "4MiB");
+            SetOption(mpv, "vd-lavc-threads", "2");
+            SetOption(mpv, "config", "no");
+            SetOption(mpv, "load-scripts", "no");
+            SetOption(mpv, "ytdl", "no");
             SetOption(mpv, "loop-file", "inf");
-            SetOption(mpv, "sw-fast", "yes");
             SetOption(mpv, "osc", "no");
             SetOption(mpv, "osd-level", "0");
             SetOption(mpv, "sub", "no");
             SetOption(mpv, "input-default-bindings", "no");
             SetOption(mpv, "input-vo-keyboard", "no");
+            SetOption(mpv, "input-cursor", "no");
             SetOption(mpv, "video-timing-offset", "0.02");
             SetOption(mpv, "mute", _muted ? "yes" : "no");
             SetOption(mpv, "pause", _paused ? "yes" : "no");
@@ -471,16 +514,27 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
                 return;
             }
 
-            renderCtx = CreateSwRenderContext(mpv);
-            if (renderCtx == 0)
-            {
-                ReportFailure($"No se pudo crear el contexto de renderizado de libmpv para «{_name}».");
-                return;
-            }
-
             var selfPtr = GCHandle.ToIntPtr(selfHandle);
             MpvNative.mpv_set_wakeup_callback(mpv, &OnWakeupCallback, selfPtr);
-            MpvNative.mpv_render_context_set_update_callback(renderCtx, &OnUpdateCallback, selfPtr);
+
+            if (!useGpuHwnd)
+            {
+                var byteCount = _width * _height * 4;
+                if (_backBuffer.Length != byteCount)
+                {
+                    _backBuffer = new byte[byteCount];
+                    _frontBuffer = new byte[byteCount];
+                }
+
+                renderCtx = CreateSwRenderContext(mpv);
+                if (renderCtx == 0)
+                {
+                    ReportFailure($"No se pudo crear el contexto de renderizado de libmpv para «{_name}».");
+                    return;
+                }
+
+                MpvNative.mpv_render_context_set_update_callback(renderCtx, &OnUpdateCallback, selfPtr);
+            }
 
             if (LoadFile(mpv, _path) < 0)
             {
@@ -489,6 +543,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
             }
 
             var readyNotified = false;
+            var modeLabel = useGpuHwnd ? "gpu-d3d11" : "sw-bgra";
             var stride = (nuint)(_width * 4);
             var sizeBuf = stackalloc int[2];
             sizeBuf[0] = _width;
@@ -525,7 +580,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
                     {
                         readyNotified = true;
                         Native.PostMessageW(_hwnd, ReadyMessage, 0, 0);
-                        Log.Info($"LibMPV ready: {_name} -> {_width}x{_height} ({_fit})");
+                        Log.Info($"LibMPV ready ({modeLabel}): {_name} -> {_width}x{_height} ({_fit})");
                     }
                     else if (ev->EventId == MpvEventEndFile && ev->Data != 0)
                     {
@@ -543,32 +598,35 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
                     break;
                 }
 
-                var flags = MpvNative.mpv_render_context_update(renderCtx);
-                if ((flags & RenderUpdateFrame) != 0)
+                if (renderCtx != 0)
                 {
-                    fixed (byte* fmtPtr = formatBytes)
-                    fixed (byte* bufPtr = _backBuffer)
+                    var flags = MpvNative.mpv_render_context_update(renderCtx);
+                    if ((flags & RenderUpdateFrame) != 0)
                     {
-                        renderParams[0] = new MpvRenderParam { Type = RenderParamSwSize, Data = (nint)sizeBuf };
-                        renderParams[1] = new MpvRenderParam { Type = RenderParamSwFormat, Data = (nint)fmtPtr };
-                        renderParams[2] = new MpvRenderParam { Type = RenderParamSwStride, Data = (nint)(&stride) };
-                        renderParams[3] = new MpvRenderParam { Type = RenderParamSwPointer, Data = (nint)bufPtr };
-                        renderParams[4] = new MpvRenderParam { Type = RenderParamInvalid, Data = 0 };
-
-                        if (MpvNative.mpv_render_context_render(renderCtx, renderParams) >= 0)
+                        fixed (byte* fmtPtr = formatBytes)
+                        fixed (byte* bufPtr = _backBuffer)
                         {
-                            lock (_bufferLock)
-                            {
-                                (_backBuffer, _frontBuffer) = (_frontBuffer, _backBuffer);
-                                _hasPendingFrame = true;
-                            }
+                            renderParams[0] = new MpvRenderParam { Type = RenderParamSwSize, Data = (nint)sizeBuf };
+                            renderParams[1] = new MpvRenderParam { Type = RenderParamSwFormat, Data = (nint)fmtPtr };
+                            renderParams[2] = new MpvRenderParam { Type = RenderParamSwStride, Data = (nint)(&stride) };
+                            renderParams[3] = new MpvRenderParam { Type = RenderParamSwPointer, Data = (nint)bufPtr };
+                            renderParams[4] = new MpvRenderParam { Type = RenderParamInvalid, Data = 0 };
 
-                            Native.PostMessageW(_hwnd, FrameReadyMessage, 0, 0);
+                            if (MpvNative.mpv_render_context_render(renderCtx, renderParams) >= 0)
+                            {
+                                lock (_bufferLock)
+                                {
+                                    (_backBuffer, _frontBuffer) = (_frontBuffer, _backBuffer);
+                                    _hasPendingFrame = true;
+                                }
+
+                                Native.PostMessageW(_hwnd, FrameReadyMessage, 0, 0);
+                            }
                         }
                     }
                 }
 
-                _wakeup!.WaitOne(50);
+                _wakeup!.WaitOne(useGpuHwnd ? 100 : 50);
             }
 
             // Save playback position before terminating so deep-suspend resumes cleanly.
@@ -637,7 +695,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         }
     }
 
-    private static nint CreateSwRenderContext(nint mpv)
+    internal static nint CreateSwRenderContext(nint mpv)
     {
         var swApi = "sw\0"u8;
         fixed (byte* apiPtr = swApi)
@@ -650,7 +708,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         }
     }
 
-    private static int LoadFile(nint mpv, string path)
+    internal static int LoadFile(nint mpv, string path)
     {
         var cmdBytes = "loadfile\0"u8;
         var pathBytes = Encoding.UTF8.GetBytes(path + '\0');
@@ -665,7 +723,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         }
     }
 
-    private static void SetOption(nint mpv, string name, string value)
+    internal static void SetOption(nint mpv, string name, string value)
     {
         var nameBytes = Encoding.UTF8.GetBytes(name + '\0');
         var valBytes = Encoding.UTF8.GetBytes(value + '\0');
@@ -756,14 +814,14 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct MpvRenderParam
+    internal struct MpvRenderParam
     {
         public int Type;
         public nint Data;
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct MpvEvent
+    internal struct MpvEvent
     {
         public int EventId;
         public int Error;
@@ -772,7 +830,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct MpvEventEndFileData
+    internal struct MpvEventEndFileData
     {
         public int Reason;
         public int Error;
@@ -781,7 +839,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         public int PlaylistInsertNumEntries;
     }
 
-    private static class MpvNative
+    internal static class MpvNative
     {
         private const string Dll = "libmpv-2";
 

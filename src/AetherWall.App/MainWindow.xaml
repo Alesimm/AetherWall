@@ -1088,7 +1088,7 @@
             </Grid>
         </Border>
 
-        <!--  Floating 2-second hover preview panel (video playback & enlarged image)  -->
+        <!--  Panel flotante de vista previa al pasar el ratón (vídeo, GIF, WebP e imagen ampliada)  -->
         <Grid
             x:Name="HoverPreviewOverlay"
             Canvas.ZIndex="90"
@@ -1122,11 +1122,10 @@
                             VerticalAlignment="Center"
                             Stretch="UniformToFill" />
 
-                        <MediaPlayerElement
-                            x:Name="HoverPreviewVideo"
+                        <Image
+                            x:Name="HoverPreviewFrame"
                             HorizontalAlignment="Stretch"
                             VerticalAlignment="Stretch"
-                            AreTransportControlsEnabled="False"
                             IsHitTestVisible="False"
                             Opacity="0"
                             Stretch="UniformToFill" />
@@ -1321,6 +1320,117 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
+        </Grid>
+
+        <!--  Pantalla breve de bienvenida con animación del logo al abrir la app  -->
+        <Grid
+            x:Name="WelcomeSplashOverlay"
+            Background="#0A0B0D"
+            Canvas.ZIndex="110"
+            IsHitTestVisible="True"
+            Loaded="OnWelcomeSplashLoaded"
+            Opacity="1">
+            <!--  Resplandor coral suave centrado detrás del logo  -->
+            <Ellipse
+                x:Name="SplashGlow"
+                Width="320"
+                Height="320"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                IsHitTestVisible="False"
+                Opacity="0"
+                RenderTransformOrigin="0.5,0.5">
+                <Ellipse.RenderTransform>
+                    <ScaleTransform x:Name="SplashGlowScale" ScaleX="0.82" ScaleY="0.82" />
+                </Ellipse.RenderTransform>
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Offset="0" Color="#40F07D63" />
+                        <GradientStop Offset="0.55" Color="#14F07D63" />
+                        <GradientStop Offset="1" Color="#000A0B0D" />
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+
+            <StackPanel
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Spacing="14">
+                <Grid
+                    Width="104"
+                    Height="104"
+                    HorizontalAlignment="Center">
+                    <Ellipse
+                        x:Name="SplashRing"
+                        Width="100"
+                        Height="100"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Opacity="0"
+                        RenderTransformOrigin="0.5,0.5"
+                        Stroke="#66F07D63"
+                        StrokeThickness="1.5">
+                        <Ellipse.RenderTransform>
+                            <ScaleTransform x:Name="SplashRingScale" ScaleX="0.85" ScaleY="0.85" />
+                        </Ellipse.RenderTransform>
+                    </Ellipse>
+
+                    <Image
+                        x:Name="SplashLogo"
+                        Width="78"
+                        Height="78"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Opacity="0"
+                        RenderTransformOrigin="0.5,0.5"
+                        Stretch="Uniform">
+                        <Image.RenderTransform>
+                            <ScaleTransform x:Name="SplashLogoScale" ScaleX="0.8" ScaleY="0.8" />
+                        </Image.RenderTransform>
+                    </Image>
+                </Grid>
+
+                <StackPanel
+                    x:Name="SplashTextPanel"
+                    HorizontalAlignment="Center"
+                    Opacity="0"
+                    Spacing="4">
+                    <StackPanel.RenderTransform>
+                        <TranslateTransform x:Name="SplashTextShift" Y="12" />
+                    </StackPanel.RenderTransform>
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        FontFamily="Georgia"
+                        FontSize="28"
+                        FontWeight="SemiBold"
+                        Foreground="{StaticResource StudioInkBrush}"
+                        Text="AetherWall" />
+                    <TextBlock
+                        HorizontalAlignment="Center"
+                        FontSize="12.5"
+                        Foreground="{StaticResource StudioMutedBrush}"
+                        Text="Tu escritorio, vivo." />
+                </StackPanel>
+
+                <Border
+                    Width="128"
+                    Height="2.5"
+                    Margin="0,6,0,0"
+                    HorizontalAlignment="Center"
+                    Background="#1FFFFFFF"
+                    CornerRadius="2">
+                    <Border
+                        x:Name="SplashBarFill"
+                        HorizontalAlignment="Stretch"
+                        Background="{StaticResource StudioAccentBrush}"
+                        CornerRadius="2"
+                        RenderTransformOrigin="0,0.5">
+                        <Border.RenderTransform>
+                            <ScaleTransform x:Name="SplashBarScale" ScaleX="0" ScaleY="1" />
+                        </Border.RenderTransform>
+                    </Border>
+                </Border>
+            </StackPanel>
         </Grid>
     </Grid>
 </Window>

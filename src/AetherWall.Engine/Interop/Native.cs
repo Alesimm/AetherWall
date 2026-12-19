@@ -14,6 +14,8 @@ internal static unsafe class Native
     public const uint WS_POPUP = 0x80000000;
     public const uint WS_CHILD = 0x40000000;
     public const uint WS_VISIBLE = 0x10000000;
+    public const uint WS_DISABLED = 0x08000000;
+    public const uint WS_CLIPSIBLINGS = 0x04000000;
     public const uint WS_EX_TRANSPARENT = 0x00000020;
     public const uint WS_EX_TOOLWINDOW = 0x00000080;
     public const uint WS_EX_LAYERED = 0x00080000;

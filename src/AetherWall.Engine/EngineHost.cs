@@ -4,7 +4,15 @@ namespace AetherWall.Engine;
 public static class EngineHost
 {
     public const string CommandLineSwitch = "--engine";
+    public const string NativeExeName = "AetherWallEngine.exe";
     private static readonly string MutexName = @"Local\AetherWall.Engine.Running" + AetherWall.Core.AppPaths.InstanceSuffix;
+
+    /// <summary>Devuelve la ruta de AetherWall.exe (para abrir la app o --webhost) incluso si corre el motor NativeAOT.</summary>
+    public static string? ResolveAppExecutable()
+    {
+        var sibling = Path.Combine(AppContext.BaseDirectory, "AetherWall.exe");
+        return File.Exists(sibling) ? sibling : Environment.ProcessPath;
+    }
 
     /// <summary>Runs the engine until it has nothing to show or the user exits. One instance per session.</summary>
     public static int Run()
