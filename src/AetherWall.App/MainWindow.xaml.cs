@@ -92,6 +92,7 @@ public sealed partial class MainWindow : Window, IDisposable
     private WriteableBitmap? _hoverPreviewBitmap;
     private byte[]? _hoverPreviewBytes;
     private Storyboard? _hoverPreviewStoryboard;
+    private bool _welcomePlayed;
     private string _activeDiscoverCategory = "popular";
     private bool _discoverLoadedOnce;
     private bool _syncingDiscoverFilters;
@@ -209,8 +210,89 @@ public sealed partial class MainWindow : Window, IDisposable
         var path = Path.Combine(AppContext.BaseDirectory, "Assets", "AetherWallMark.png");
         if (File.Exists(path))
         {
-            RailLogo.Source = new BitmapImage(new Uri(path));
+            var logo = new BitmapImage(new Uri(path));
+            RailLogo.Source = logo;
+            SplashLogo.Source = logo;
         }
+    }
+
+    private void OnWelcomeSplashLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_welcomePlayed)
+        {
+            return;
+        }
+
+        _welcomePlayed = true;
+        PlayWelcomeSplash();
+    }
+
+    private void PlayWelcomeSplash()
+    {
+        var easeOut = new CubicEase { EasingMode = EasingMode.EaseOut };
+        var easeInOut = new CubicEase { EasingMode = EasingMode.EaseInOut };
+        var sb = new Storyboard();
+
+        // Resplandor coral suave
+        AddAnim(sb, SplashGlow, "Opacity", 0, 1, 0, 420, easeOut);
+        AddAnim(sb, SplashGlowScale, "ScaleX", 0.82, 1.06, 0, 950, easeOut);
+        AddAnim(sb, SplashGlowScale, "ScaleY", 0.82, 1.06, 0, 950, easeOut);
+
+        // Anillo exterior expandiéndose
+        var ringOpacity = new DoubleAnimationUsingKeyFrames();
+        ringOpacity.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(100), Value = 0 });
+        ringOpacity.KeyFrames.Add(new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(420), Value = 0.9, EasingFunction = easeOut });
+        ringOpacity.KeyFrames.Add(new EasingDoubleKeyFrame { KeyTime = TimeSpan.FromMilliseconds(930), Value = 0, EasingFunction = easeInOut });
+        Storyboard.SetTarget(ringOpacity, SplashRing);
+        Storyboard.SetTargetProperty(ringOpacity, "Opacity");
+        sb.Children.Add(ringOpacity);
+        AddAnim(sb, SplashRingScale, "ScaleX", 0.85, 1.24, 100, 820, easeOut);
+        AddAnim(sb, SplashRingScale, "ScaleY", 0.85, 1.24, 100, 820, easeOut);
+
+        // Logo apareciendo con ligero zoom
+        AddAnim(sb, SplashLogo, "Opacity", 0, 1, 40, 380, easeOut);
+        AddAnim(sb, SplashLogoScale, "ScaleX", 0.8, 1.0, 40, 480, easeOut);
+        AddAnim(sb, SplashLogoScale, "ScaleY", 0.8, 1.0, 40, 480, easeOut);
+
+        // Título y subtítulo deslizando hacia arriba
+        AddAnim(sb, SplashTextPanel, "Opacity", 0, 1, 180, 360, easeOut);
+        AddAnim(sb, SplashTextShift, "Y", 12, 0, 180, 420, easeOut);
+
+        // Barra inferior coral llenándose
+        AddAnim(sb, SplashBarScale, "ScaleX", 0, 1, 160, 760, easeInOut);
+
+        // Salida suave revelando la app
+        AddAnim(sb, WelcomeSplashOverlay, "Opacity", 1, 0, 1020, 320, easeInOut);
+
+        sb.Completed += (_, _) =>
+        {
+            WelcomeSplashOverlay.IsHitTestVisible = false;
+            WelcomeSplashOverlay.Visibility = Visibility.Collapsed;
+        };
+        sb.Begin();
+    }
+
+    private static void AddAnim(
+        Storyboard sb,
+        DependencyObject target,
+        string property,
+        double from,
+        double to,
+        int beginMs,
+        int durationMs,
+        EasingFunctionBase easing)
+    {
+        var anim = new DoubleAnimation
+        {
+            From = from,
+            To = to,
+            BeginTime = TimeSpan.FromMilliseconds(beginMs),
+            Duration = TimeSpan.FromMilliseconds(durationMs),
+            EasingFunction = easing,
+        };
+        Storyboard.SetTarget(anim, target);
+        Storyboard.SetTargetProperty(anim, property);
+        sb.Children.Add(anim);
     }
 
     private void ConfigureWindow()
