@@ -172,6 +172,14 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _hoverPreviewTimer.Tick += (_, _) => StartActiveHoverPreview();
 
+        Activated += (_, e) =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated)
+            {
+                StopHoverPreview();
+            }
+        };
+
         Closed += (_, _) => Dispose();
 
         _ = CheckForUpdatesAsync(silent: true);
@@ -1011,6 +1019,7 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         if (sender is Button { Tag: string tag })
         {
+            StopHoverPreview();
             _activeFilter = tag;
             _showingSettings = false;
             _showingDiscover = false;
@@ -1021,6 +1030,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private async void OnNavDiscoverClick(object sender, RoutedEventArgs e)
     {
+        StopHoverPreview();
         _showingDiscover = true;
         _showingSettings = false;
         UpdateNavVisuals();
@@ -1035,6 +1045,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnNavSettingsClick(object sender, RoutedEventArgs e)
     {
+        StopHoverPreview();
         _showingSettings = !_showingSettings;
         if (_showingSettings)
         {
@@ -1246,8 +1257,20 @@ public sealed partial class MainWindow : Window, IDisposable
                     req.AnimatedSource,
                     HoverPreviewWidth,
                     HoverPreviewHeight,
-                    onFrameReady: () => DispatcherQueue.TryEnqueue(() => OnHoverPreviewFrameReady(session!)),
-                    onFailed: reason => DispatcherQueue.TryEnqueue(() => OnHoverPreviewFailed(session!, req, reason)));
+                    onFrameReady: () => DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (session is not null)
+                        {
+                            OnHoverPreviewFrameReady(session);
+                        }
+                    }),
+                    onFailed: reason => DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (session is not null)
+                        {
+                            OnHoverPreviewFailed(session, req, reason);
+                        }
+                    }));
                 _hoverPreviewSession = session;
             }
             else if (req.IsAnimatedImage)
@@ -1862,6 +1885,7 @@ public sealed partial class MainWindow : Window, IDisposable
         string secondaryText = "Cerrar",
         Action? onPrimary = null)
     {
+        StopHoverPreview();
         ModalTitleText.Text = title;
         ModalMessageText.Text = message;
         ModalIconGlyph.Glyph = iconGlyph;

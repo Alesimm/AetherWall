@@ -714,3 +714,66 @@ public sealed class VideoThumbnailerTests : TempFolderTests
         Assert.NotEqual(first, other);
     }
 }
+
+public sealed class MpvPreviewSessionTests : TempFolderTests
+{
+    [Fact]
+    public async Task Decodes_animated_gif_frame_into_bgra_buffer_and_disposes_cleanly()
+    {
+        if (!MpvPreviewSession.IsAvailable)
+        {
+            return;
+        }
+
+        var gif = Path.Combine(Dir, "preview.gif");
+        await Fixtures.WriteGifAsync(gif,
+            (0, 0, 32, 18, Bgra.Red, 8, 1),
+            (0, 0, 32, 18, Bgra.Blue, 8, 1));
+
+        using var frameReady = new ManualResetEventSlim(false);
+        string? failure = null;
+        using var session = new MpvPreviewSession(
+            gif,
+            64,
+            36,
+            onFrameReady: () => frameReady.Set(),
+            onFailed: reason =>
+            {
+                failure = reason;
+                frameReady.Set();
+            });
+
+        Assert.True(frameReady.Wait(TimeSpan.FromSeconds(8), TestContext.Current.CancellationToken), "libmpv no entregó el primer fotograma a tiempo.");
+        Assert.Null(failure);
+
+        var pixels = new byte[64 * 36 * 4];
+        Assert.True(session.CopyLatestFrame(pixels));
+        var center = Bgra.At(pixels, 64, 32, 18);
+        Assert.True(center.IsNear(Bgra.Red, 60) || center.IsNear(Bgra.Blue, 60), $"Color inesperado: {center}");
+    }
+
+    [Fact]
+    public void Reports_failure_for_missing_file_without_blocking()
+    {
+        if (!MpvPreviewSession.IsAvailable)
+        {
+            return;
+        }
+
+        using var failed = new ManualResetEventSlim(false);
+        string? reason = null;
+        using var session = new MpvPreviewSession(
+            Path.Combine(Dir, "no-existe.mp4"),
+            64,
+            36,
+            onFrameReady: () => { },
+            onFailed: msg =>
+            {
+                reason = msg;
+                failed.Set();
+            });
+
+        Assert.True(failed.Wait(TimeSpan.FromSeconds(8), TestContext.Current.CancellationToken));
+        Assert.False(string.IsNullOrWhiteSpace(reason));
+    }
+}

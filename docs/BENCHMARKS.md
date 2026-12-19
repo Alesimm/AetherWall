@@ -25,6 +25,20 @@ Proceso medido: el motor (`AetherWall.exe --engine`) con la interfaz cerrada, co
 | 2026-12-09 | 0.0.2 | Vídeo 4K en pausa (ventana maximizada delante) | 0,00 % | 338 / 326 MB | 0,00 % | 0,00 % | 483 MB | 33 | ≤ 25 MB | ❌ RAM |
 | 2026-12-09 | 0.0.2 | GIF 640×360, 20 fotogramas, 10 fps (en caché) | 0,01 % | 93 / 68 MB | 0,00 % | 0,00 % | 31 MB | 56 | ≤ 80 MB | ⚠️ RAM (WS) |
 | 2026-12-09 | 0.0.2 | GIF 2560×1440, 20 fotogramas, 10 fps (en caché) | 0,04 % | 182 / 155 MB | 0,00 % | 0,00 % | 312 MB | 56 | ≤ 80 MB | ❌ RAM |
+| 2026-12-19 | 0.6.1-alpha* | Imagen PNG 3840×2160 | 0,03 % | 15 / 75 MB | 0,00 % | 0,00 % | 17 MB | 60 | ≤ 40 MB | ⚠️ RAM privada |
+| 2026-12-19 | 0.6.1-alpha* | Vídeo H.264 1920×1080 (MF, activo) | 0,38 % | 56 / 160 MB | 0,08 % | 4,83 % | 131 MB | 51 | ≤ 120 MB | ⚠️ RAM privada |
+| 2026-12-19 | 0.6.1-alpha* | Vídeo H.264 3840×2160 (MF, activo) | 0,27 % | 93 / 338 MB | 0,43 % | 16,13 % | 483 MB | 51 | ≤ 200 MB | ❌ RAM |
+| 2026-12-19 | 0.6.1-alpha* | Vídeo HEVC 3840×2160 (`libmpv`, activo) | 10,79 % | 161 / 422 MB | 12,04 % | 11,71 % | 364 MB | 102 | ≤ 200 MB | ❌ CPU/GPU/RAM |
+| 2026-12-19 | 0.6.1-alpha* | Vídeo H.264 1920×1080 (MF, en pausa) | 0,08 % | 18 / 125 MB | 0,00 % | 0,00 % | 72 MB | 36 | ≤ 25 MB | ❌ RAM privada |
+| 2026-12-19 | 0.6.1-alpha* | Vídeo H.264 3840×2160 (MF, en pausa) | 0,04 % | 18 / 292 MB | 0,00 % | 0,00 % | 260 MB | 36 | ≤ 25 MB | ❌ RAM privada |
+| 2026-12-19 | 0.6.1-alpha* | Vídeo HEVC 3840×2160 (`libmpv`, en pausa) | 0,02 % | 15 / 363 MB | 0,00 % | 0,00 % | 355 MB | 99 | ≤ 25 MB | ❌ RAM privada |
+| 2026-12-19 | 0.6.1-alpha* | Web HTML/CSS (solo proceso `--engine`) | 0,00 % | 8 / 11 MB | 0,00 % | 0,00 % | 0 MB | 15 | ≤ 40 MB | ✅ |
+
+\* Compilación *Release* local de `0.6.1-alpha` con el arreglo de vista previa (`8ac1491`). Las filas `activo` se midieron con `Pause=Never` (8 s espera + 10 s muestra) y las filas `en pausa` con ventana maximizada delante (`Pause=Covered`).
+
+**WebView2 (delta real sobre el sistema):** sin fondo web ya había 12 procesos `msedgewebview2.exe` en el equipo (787 MB WS / 466 MB privada). Con el fondo web HTML/CSS activo subió a 19 procesos (`--webhost` + `msedgewebview2`): 1.154 MB WS / 623 MB privada (**delta aproximado: +7 procesos, +367 MB WS / +157 MB privada**).
+
+**Motor instalado en espera (referencia real):** `AetherWall.exe` (PID en segundo plano con pausa profunda/reposo) marcó 23,3 MB WS / 119,2 MB privada / 51 hilos.
 
 Las dos primeras filas son las mediciones originales de 0.0.1 (otro material de prueba). El resto se midió el mismo día con el mismo material sintético; las de 0.0.1 usan el ejecutable portable publicado.
 
@@ -53,4 +67,8 @@ Una rejilla de 1 px a 4K queda en gris uniforme con imagen y con vídeo, en las 
 - **El escalado del vídeo 4K mejora** en 0.0.2 (+2,3 dB en texto, rejilla intacta) y cuesta 153 MB más de memoria de vídeo. La RAM del proceso es la misma.
 - **El vídeo 1080p apenas cambia**: sus bordes de color blandos vienen del submuestreo 4:2:0 del propio archivo.
 - **La RAM sigue sin cumplir el presupuesto** en ningún escenario. No se ha trabajado en ello en 0.0.2. Causas probables, sin perfilar: el runtime de .NET con JIT, el driver de Direct3D dentro del proceso (≈50 hilos) y la canalización de Media Foundation. Vías, por orden de coste: (1) NativeAOT; (2) para imágenes fijas, evitar el dispositivo Direct3D por hardware; (3) perfilar la memoria nativa de Media Foundation; (4) soltar el reproductor en pausas largas.
-- Falta medir: HEVC/AV1/VP9, vídeo en el monitor de 165 Hz, dos vídeos a la vez, un GIF real largo y un equipo modesto.
+- **Actualización 2026-12-19 (`0.6.1-alpha*`):**
+  - El *working set* cayó mucho gracias a `ProcessTuning` (PNG 4K: 107→15 MB, H.264 1080p activo: 187→56 MB, H.264 4K activo: 339→93 MB), aunque la memoria **privada** sigue parecida porque la base (.NET runtime + JIT + Direct3D) no cambió.
+  - **Mayor cuello de botella encontrado:** el *fallback* `libmpv` en **HEVC 4K** consume **10,79 % CPU, 12,04 % GPU 3D, 422 MB privada y 102 hilos** (40× más CPU y 28× más GPU 3D que H.264 4K por Media Foundation). La causa no es C#, sino la ruta software `vo=libmpv` + `hwdec=auto-copy` subiendo fotogramas BGRA a Direct3D en cada frame. Pasar `libmpv` a renderizado directo por GPU (o evitar esa copia en CPU) dará una mejora mucho mayor que cambiar de lenguaje.
+  - **NativeAOT (estado):** `AetherWall.Core` ya tiene `IsAotCompatible=true` y `AetherWall.Engine` no usa reflexión dinámica (JSON con *source generator* y callbacks con `[UnmanagedCallersOnly]`). Falta instalar VS Build Tools C++ (gratuito, requiere aprobación previa) para compilar y medir un `AetherWall.Engine.exe` nativo separado.
+  - Falta medir: AV1/VP9, vídeo en el monitor de 165 Hz, dos vídeos a la vez, un GIF real largo y un equipo modesto.
