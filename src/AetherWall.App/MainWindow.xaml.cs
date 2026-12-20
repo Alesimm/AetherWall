@@ -46,6 +46,13 @@ public sealed partial class MainWindow : Window, IDisposable
         new("Alto rendimiento (sin suspensión profunda)", PerformanceProfile.HighPerformance),
     ];
 
+    private static readonly Choice<TaskbarMode>[] TaskbarChoices =
+    [
+        new("Normal (Windows)", TaskbarMode.Default),
+        new("Transparente", TaskbarMode.Transparent),
+        new("Desenfocada (cristal)", TaskbarMode.Blur),
+    ];
+
     private static readonly Choice<string?>[] DiscoverProviderChoices =
     [
         new("Todas", null),
@@ -146,6 +153,7 @@ public sealed partial class MainWindow : Window, IDisposable
         PauseBox.ItemsSource = PauseChoices;
         FitBox.ItemsSource = FitChoices;
         ProfileBox.ItemsSource = ProfileChoices;
+        TaskbarBox.ItemsSource = TaskbarChoices;
 
         RefreshMonitors(force: true);
         RefreshCollectionFilter(selectedCollectionId: null);
@@ -396,6 +404,7 @@ public sealed partial class MainWindow : Window, IDisposable
         SoundSwitch.IsOn = !_state.Muted;
         AutostartSwitch.IsOn = ReadAutostart();
         ProfileBox.SelectedItem = ProfileChoices.First(c => c.Value == _state.Profile);
+        TaskbarBox.SelectedItem = TaskbarChoices.First(c => c.Value == _state.Taskbar);
 
         var monitor = SelectedSingleMonitor;
         ScopeHintText.Text = monitor is null
@@ -764,6 +773,23 @@ public sealed partial class MainWindow : Window, IDisposable
         _state = _stateStore.Load();
         _state.Profile = choice.Value;
         SaveStateAndNotifyEngine();
+    }
+
+    private void OnTaskbarSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loadingOptions || TaskbarBox.SelectedItem is not Choice<TaskbarMode> choice)
+        {
+            return;
+        }
+
+        _state = _stateStore.Load();
+        _state.Taskbar = choice.Value;
+        TaskbarStyleController.Apply(choice.Value);
+        SaveStateAndNotifyEngine();
+        if (choice.Value != TaskbarMode.Default)
+        {
+            EnsureEngine();
+        }
     }
 
     private void OnOptionToggled(object sender, RoutedEventArgs e)

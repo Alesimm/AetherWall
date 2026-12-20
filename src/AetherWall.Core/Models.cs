@@ -46,6 +46,19 @@ public enum PerformanceProfile
     HighPerformance,
 }
 
+/// <summary>Estilo visual aplicado a la barra de tareas de Windows en todos los monitores.</summary>
+public enum TaskbarMode
+{
+    /// <summary>Apariencia normal de Windows.</summary>
+    Default,
+
+    /// <summary>Barra totalmente transparente dejando ver el fondo.</summary>
+    Transparent,
+
+    /// <summary>Efecto de desenfoque translúcido sobre el fondo.</summary>
+    Blur,
+}
+
 public enum EcoQoSMode
 {
     Never,
@@ -136,6 +149,8 @@ public sealed class AppState
     public FitMode Fit { get; set; } = FitMode.Fill;
 
     public PerformanceProfile Profile { get; set; } = PerformanceProfile.Balanced;
+
+    public TaskbarMode Taskbar { get; set; } = TaskbarMode.Default;
 
     /// <summary>Web wallpaper paths explicitly approved by the user before execution (docs/SECURITY.md).</summary>
     public HashSet<string> ApprovedWebWallpapers
