@@ -39,18 +39,16 @@ public sealed partial class MainWindow : Window, IDisposable
         new("Centrar (tamaño original)", FitMode.Center),
     ];
 
+    private const string TranslucentTbPackageFamily = "28017CharlesMilette.TranslucentTB_v826wp6bftszj";
+    private const string TranslucentTbAppId = TranslucentTbPackageFamily + "!TranslucentTB";
+    private const string TranslucentTbStoreUri = "ms-windows-store://pdp/?ProductId=9PF4KZ2VN4W9";
+    private const string TranslucentTbStoreWebUrl = "https://apps.microsoft.com/detail/9pf4kz2vn4w9";
+
     private static readonly Choice<PerformanceProfile>[] ProfileChoices =
     [
         new("Eco (suspensión profunda tras 1 min)", PerformanceProfile.Eco),
         new("Equilibrado (recomendado · tras 5 min)", PerformanceProfile.Balanced),
         new("Alto rendimiento (sin suspensión profunda)", PerformanceProfile.HighPerformance),
-    ];
-
-    private static readonly Choice<TaskbarMode>[] TaskbarChoices =
-    [
-        new("Normal (Windows)", TaskbarMode.Default),
-        new("Transparente", TaskbarMode.Transparent),
-        new("Desenfocada (cristal)", TaskbarMode.Blur),
     ];
 
     private static readonly Choice<string?>[] DiscoverProviderChoices =
@@ -153,7 +151,6 @@ public sealed partial class MainWindow : Window, IDisposable
         PauseBox.ItemsSource = PauseChoices;
         FitBox.ItemsSource = FitChoices;
         ProfileBox.ItemsSource = ProfileChoices;
-        TaskbarBox.ItemsSource = TaskbarChoices;
 
         RefreshMonitors(force: true);
         RefreshCollectionFilter(selectedCollectionId: null);
@@ -404,7 +401,7 @@ public sealed partial class MainWindow : Window, IDisposable
         SoundSwitch.IsOn = !_state.Muted;
         AutostartSwitch.IsOn = ReadAutostart();
         ProfileBox.SelectedItem = ProfileChoices.First(c => c.Value == _state.Profile);
-        TaskbarBox.SelectedItem = TaskbarChoices.First(c => c.Value == _state.Taskbar);
+        RefreshTranslucentTbStatus();
 
         var monitor = SelectedSingleMonitor;
         ScopeHintText.Text = monitor is null
@@ -775,20 +772,64 @@ public sealed partial class MainWindow : Window, IDisposable
         SaveStateAndNotifyEngine();
     }
 
-    private void OnTaskbarSelected(object sender, SelectionChangedEventArgs e)
+    private static bool IsTranslucentTbInstalled()
     {
-        if (_loadingOptions || TaskbarBox.SelectedItem is not Choice<TaskbarMode> choice)
-        {
-            return;
-        }
+        var aliasDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Microsoft",
+            "WindowsApps",
+            TranslucentTbPackageFamily);
+        return File.Exists(Path.Combine(aliasDir, "ttb.exe")) || Directory.Exists(aliasDir);
+    }
 
-        _state = _stateStore.Load();
-        _state.Taskbar = choice.Value;
-        TaskbarStyleController.Apply(choice.Value);
-        SaveStateAndNotifyEngine();
-        if (choice.Value != TaskbarMode.Default)
+    private void RefreshTranslucentTbStatus()
+    {
+        var installed = IsTranslucentTbInstalled();
+        if (installed)
         {
-            EnsureEngine();
+            TranslucentTbStatusText.Text = "Estado: TranslucentTB detectada en tu equipo.";
+            OpenTranslucentTbButton.Visibility = Visibility.Visible;
+            InstallTranslucentTbButton.Content = "Ver en Microsoft Store";
+        }
+        else
+        {
+            TranslucentTbStatusText.Text = "Estado: TranslucentTB no está instalada. Instálala desde Microsoft Store para activar la barra transparente.";
+            OpenTranslucentTbButton.Visibility = Visibility.Collapsed;
+            InstallTranslucentTbButton.Content = "Instalar desde Microsoft Store";
+        }
+    }
+
+    private void OnOpenTranslucentTbClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"shell:AppsFolder\\{TranslucentTbAppId}") { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Warn($"No se pudo abrir TranslucentTB: {ex.Message}");
+            ShowNotice("No se pudo abrir TranslucentTB. Prueba a abrirla desde el menú Inicio.");
+        }
+    }
+
+    private void OnInstallTranslucentTbClick(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(TranslucentTbStoreUri) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Warn($"No se pudo abrir Microsoft Store ({ex.Message}); abriendo enlace web oficial.");
+            try
+            {
+                Process.Start(new ProcessStartInfo(TranslucentTbStoreWebUrl) { UseShellExecute = true })?.Dispose();
+            }
+            catch (Exception webEx) when (webEx is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                Log.Warn($"No se pudo abrir el navegador: {webEx.Message}");
+                ShowNotice("No se pudo abrir Microsoft Store. Busca «TranslucentTB» en la tienda oficial de Microsoft.");
+            }
         }
     }
 
