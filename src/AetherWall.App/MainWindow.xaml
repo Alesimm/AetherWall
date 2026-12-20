@@ -872,6 +872,31 @@
                             </StackPanel>
                         </Border>
 
+                        <!--  Taskbar Card  -->
+                        <Border
+                            Padding="20"
+                            Background="{StaticResource StudioCardBrush}"
+                            BorderBrush="{StaticResource StudioBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource StudioInkBrush}" Text="Barra de tareas" />
+
+                                <ComboBox
+                                    x:Name="TaskbarBox"
+                                    HorizontalAlignment="Stretch"
+                                    DisplayMemberPath="Label"
+                                    Header="Estilo en todos los monitores"
+                                    SelectionChanged="OnTaskbarSelected" />
+
+                                <TextBlock
+                                    FontSize="12"
+                                    Foreground="{StaticResource StudioMutedBrush}"
+                                    Text="Se aplica sin permisos de administrador ni modificar procesos. Al salir de AetherWall se restaura sola."
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+
                         <!--  System Card  -->
                         <Border
                             Padding="20"

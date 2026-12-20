@@ -875,6 +875,32 @@ public sealed class UpdateConfigTests
         Assert.Equal(@"C:\packages\aetherwall", localSpec.Location);
     }
 
+    [Fact]
+    public void Taskbar_mode_defaults_to_default_and_round_trips_in_state_json()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "aetherwall-taskbar-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new JsonStore<AppState>(Path.Combine(dir, "state.json"), CoreJsonContext.Default.AppState);
+            Assert.Equal(TaskbarMode.Default, store.Load().Taskbar);
+
+            var state = new AppState { Taskbar = TaskbarMode.Transparent };
+            store.Save(state);
+            Assert.Equal(TaskbarMode.Transparent, store.Load().Taskbar);
+
+            state.Taskbar = TaskbarMode.Blur;
+            store.Save(state);
+            Assert.Equal(TaskbarMode.Blur, store.Load().Taskbar);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
     [Theory]
     [InlineData("0.1.0-alpha+16f68331c17b", "v0.1.0-alpha")]
     [InlineData("1.0.0+abcdef", "v1.0.0")]

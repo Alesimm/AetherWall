@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>0.7.0-alpha</Version>
+    <Version>0.8.0-alpha</Version>
     <MpvWindowsX64Enabled>false</MpvWindowsX64Enabled>
     <MpvWindowsArm64Enabled>false</MpvWindowsArm64Enabled>
     <Authors>AetherWall contributors</Authors>

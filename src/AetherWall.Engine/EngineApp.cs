@@ -31,6 +31,7 @@ internal sealed unsafe class EngineApp
     private readonly Lock _snapshotLock = new();
 
     private AppState _state = new();
+    private TaskbarMode _appliedTaskbar = TaskbarMode.Default;
     private IReadOnlyList<MonitorInfo> _monitors = [];
     private Compositor? _compositor;
     private ImageSurfaceFactory? _surfaces;
@@ -100,6 +101,12 @@ internal sealed unsafe class EngineApp
         Native.UnregisterPowerSettingNotification(powerNotification);
         Native.WTSUnRegisterSessionNotification(_hwnd);
         _tray.Dispose();
+        if (_appliedTaskbar != TaskbarMode.Default)
+        {
+            TaskbarStyleController.Restore();
+            _appliedTaskbar = TaskbarMode.Default;
+        }
+
         WindowClass.Destroy(_hwnd);
         _surfaces.Dispose();
         _compositor.Dispose();
@@ -206,6 +213,11 @@ internal sealed unsafe class EngineApp
                 else
                 {
                     RefreshPause();
+                }
+
+                if (_state.Taskbar != TaskbarMode.Default)
+                {
+                    TaskbarStyleController.Apply(_state.Taskbar);
                 }
 
                 return 0;
@@ -382,8 +394,14 @@ internal sealed unsafe class EngineApp
             }
         }
 
+        if (_state.Taskbar != _appliedTaskbar || _state.Taskbar != TaskbarMode.Default)
+        {
+            TaskbarStyleController.Apply(_state.Taskbar);
+            _appliedTaskbar = _state.Taskbar;
+        }
+
         WriteStatus();
-        if (_windows.Count == 0)
+        if (_windows.Count == 0 && _state.Taskbar == TaskbarMode.Default)
         {
             Log.Info("Nothing to show; engine exits");
             Native.PostQuitMessage(0);
