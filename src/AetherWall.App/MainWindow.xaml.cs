@@ -833,6 +833,24 @@ public sealed partial class MainWindow : Window, IDisposable
         }
     }
 
+    private void OnOpenExternalSiteClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string url } || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Warn($"No se pudo abrir '{uri.Host}': {ex.Message}");
+            ShowNotice($"No se pudo abrir {uri.Host} en tu navegador.");
+        }
+    }
+
     private void OnOptionToggled(object sender, RoutedEventArgs e)
     {
         if (_loadingOptions)

@@ -585,7 +585,7 @@
                     </ScrollViewer>
                 </Grid>
 
-                <!--  Online Discover / Workshop View (Wallhaven SFW + AetherWall Workshop + NASA Videos)  -->
+                <!--  Online Discover / Workshop View (AetherWall Workshop + Wallhaven SFW)  -->
                 <Grid x:Name="DiscoverView" Grid.Row="1" Visibility="Collapsed">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -685,13 +685,13 @@
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Button x:Name="CatPopular" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Populares" CornerRadius="15" FontSize="12" Tag="popular" />
                                 <Button x:Name="CatAnimated" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Animados" CornerRadius="15" FontSize="12" Tag="animated" />
-                                <Button x:Name="CatAnime" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Anime" CornerRadius="15" FontSize="12" Tag="anime" />
                                 <Button x:Name="CatCars" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Autos" CornerRadius="15" FontSize="12" Tag="cars" />
-                                <Button x:Name="CatRetro" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Retro" CornerRadius="15" FontSize="12" Tag="retro" />
-                                <Button x:Name="CatCyberpunk" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Cyberpunk" CornerRadius="15" FontSize="12" Tag="cyberpunk" />
+                                <Button x:Name="CatAnime" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Anime" CornerRadius="15" FontSize="12" Tag="anime" />
                                 <Button x:Name="CatNature" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Paisajes" CornerRadius="15" FontSize="12" Tag="paisajes" />
-                                <Button x:Name="CatMinimal" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Minimal" CornerRadius="15" FontSize="12" Tag="minimal" />
+                                <Button x:Name="CatCyberpunk" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Cyberpunk" CornerRadius="15" FontSize="12" Tag="cyberpunk" />
+                                <Button x:Name="CatRetro" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Retro" CornerRadius="15" FontSize="12" Tag="retro" />
                                 <Button x:Name="CatSpace" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Espacio" CornerRadius="15" FontSize="12" Tag="space" />
+                                <Button x:Name="CatMinimal" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Minimal" CornerRadius="15" FontSize="12" Tag="minimal" />
                             </StackPanel>
                         </ScrollViewer>
 
@@ -728,6 +728,76 @@
                     <!--  Results Area  -->
                     <ScrollViewer Grid.Row="2" Padding="32,0,32,16" VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="14">
+                            <!--  Franja discreta de sitios externos populares (autos, anime, paisajes animados)  -->
+                            <Border
+                                Padding="14,10"
+                                Background="{StaticResource StudioCardBrush}"
+                                BorderBrush="{StaticResource StudioBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10">
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                                        <FontIcon
+                                            FontSize="12.5"
+                                            Foreground="{StaticResource StudioAccentBrush}"
+                                            Glyph="&#xE774;" />
+                                        <TextBlock
+                                            VerticalAlignment="Center"
+                                            FontSize="12"
+                                            Foreground="{StaticResource StudioBodyBrush}"
+                                            Text="¿Más vídeos animados (autos, anime, paisajes)? Descárgalos desde tu navegador y arrástralos aquí:"
+                                            TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
+                                        <Button
+                                            Height="28"
+                                            Padding="11,0"
+                                            Background="{StaticResource StudioElevatedBrush}"
+                                            BorderBrush="{StaticResource StudioBorderBrush}"
+                                            Click="OnOpenExternalSiteClick"
+                                            Content="DesktopHut"
+                                            CornerRadius="7"
+                                            FontSize="11.5"
+                                            Tag="https://www.desktophut.com/" />
+                                        <Button
+                                            Height="28"
+                                            Padding="11,0"
+                                            Background="{StaticResource StudioElevatedBrush}"
+                                            BorderBrush="{StaticResource StudioBorderBrush}"
+                                            Click="OnOpenExternalSiteClick"
+                                            Content="MoeWalls"
+                                            CornerRadius="7"
+                                            FontSize="11.5"
+                                            Tag="https://moewalls.com/" />
+                                        <Button
+                                            Height="28"
+                                            Padding="11,0"
+                                            Background="{StaticResource StudioElevatedBrush}"
+                                            BorderBrush="{StaticResource StudioBorderBrush}"
+                                            Click="OnOpenExternalSiteClick"
+                                            Content="MyLiveWallpapers"
+                                            CornerRadius="7"
+                                            FontSize="11.5"
+                                            Tag="https://mylivewallpapers.com/" />
+                                        <Button
+                                            Height="28"
+                                            Padding="12,0"
+                                            Background="{StaticResource StudioAccentBrush}"
+                                            BorderThickness="0"
+                                            Click="OnAddClick"
+                                            Content="Importar..."
+                                            CornerRadius="7"
+                                            FontSize="11.5"
+                                            FontWeight="SemiBold"
+                                            Foreground="{StaticResource StudioAccentTextBrush}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
                             <TextBlock
                                 x:Name="DiscoverWarningText"
                                 FontSize="11.5"
