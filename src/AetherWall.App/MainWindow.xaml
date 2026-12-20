@@ -872,7 +872,7 @@
                             </StackPanel>
                         </Border>
 
-                        <!--  Taskbar Card  -->
+                        <!--  Taskbar Card (via official TranslucentTB)  -->
                         <Border
                             Padding="20"
                             Background="{StaticResource StudioCardBrush}"
@@ -880,19 +880,41 @@
                             BorderThickness="1"
                             CornerRadius="12">
                             <StackPanel Spacing="12">
-                                <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource StudioInkBrush}" Text="Barra de tareas" />
-
-                                <ComboBox
-                                    x:Name="TaskbarBox"
-                                    HorizontalAlignment="Stretch"
-                                    DisplayMemberPath="Label"
-                                    Header="Estilo en todos los monitores"
-                                    SelectionChanged="OnTaskbarSelected" />
+                                <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource StudioInkBrush}" Text="Barra de tareas transparente" />
 
                                 <TextBlock
+                                    FontSize="12.5"
+                                    Foreground="{StaticResource StudioBodyBrush}"
+                                    Text="En Windows 11, para dejar la barra totalmente transparente sin que AetherWall modifique procesos del sistema, se necesita TranslucentTB (gratuita y de código abierto)."
+                                    TextWrapping="Wrap" />
+
+                                <TextBlock
+                                    x:Name="TranslucentTbStatusText"
                                     FontSize="12"
                                     Foreground="{StaticResource StudioMutedBrush}"
-                                    Text="Se aplica sin permisos de administrador ni modificar procesos. Al salir de AetherWall se restaura sola."
+                                    Text="Comprobando TranslucentTB…" />
+
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Button
+                                        x:Name="OpenTranslucentTbButton"
+                                        Background="{StaticResource StudioAccentBrush}"
+                                        BorderThickness="0"
+                                        Click="OnOpenTranslucentTbClick"
+                                        Content="Abrir TranslucentTB"
+                                        Foreground="{StaticResource StudioAccentTextBrush}"
+                                        Visibility="Collapsed" />
+                                    <Button
+                                        x:Name="InstallTranslucentTbButton"
+                                        Background="{StaticResource StudioElevatedBrush}"
+                                        BorderBrush="{StaticResource StudioBorderBrush}"
+                                        Click="OnInstallTranslucentTbClick"
+                                        Content="Instalar desde Microsoft Store" />
+                                </StackPanel>
+
+                                <TextBlock
+                                    FontSize="11"
+                                    Foreground="{StaticResource StudioSubtleBrush}"
+                                    Text="AetherWall no incluye ni redistribuye TranslucentTB; solo abre tu copia instalada o te lleva a su página oficial en Microsoft Store."
                                     TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
