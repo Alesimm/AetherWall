@@ -9,7 +9,7 @@
 Imágenes · GIF y WebP animados · Vídeos · Fondos web aislados · Varios monitores
 
 <p>
-  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión (v0.8.1-alpha)</strong></a>
+  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión (v0.9.0-alpha)</strong></a>
   ·
   <a href="SECURITY.md">Seguridad</a>
   ·
@@ -53,7 +53,7 @@ AetherWall muestra imágenes, GIF, WebP animados, vídeos o escenas web **detrá
 
 ---
 
-## Qué incluye (`v0.8.1-alpha`)
+## Qué incluye (`v0.9.0-alpha`)
 
 | Área | Estado | Detalle |
 |---|---|---|
@@ -65,7 +65,7 @@ AetherWall muestra imágenes, GIF, WebP animados, vídeos o escenas web **detrá
 | Varios monitores | ✅ | Fondo, pausa y ajuste independientes por pantalla |
 | Pausa inteligente | ✅ | Ventanas cubiertas, pantalla completa, bloqueo, suspensión y pantalla apagada |
 | Biblioteca | ✅ | SQLite local con favoritos, filtros, búsqueda y colecciones |
-| Descubrir | ✅ | Workshop gratuito (vídeos animados MIT) + Wallhaven SFW |
+| Descubrir | ✅ | Workshop gratuito (vídeos animados MIT), Wallhaven SFW y accesos rápidos a DesktopHut, MoeWalls y MyLiveWallpapers |
 | Motor nativo | ✅ | `AetherWallEngine.exe` separado (NativeAOT, ~6 MB) + animación de bienvenida |
 | Barra de tareas | ✅ | Enlace seguro en *Configuración* a **TranslucentTB** oficial (Microsoft Store), sin inyección ni hooks |
 | Shaders HLSL / Plugins | 🔜 | Planeados para futuras versiones |
