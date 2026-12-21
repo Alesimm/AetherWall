@@ -9,7 +9,7 @@
 Imágenes · GIF y WebP animados · Vídeos · Fondos web aislados · Varios monitores
 
 <p>
-  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión (v0.9.1-alpha)</strong></a>
+  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión (v0.9.2-alpha)</strong></a>
   ·
   <a href="SECURITY.md">Seguridad</a>
   ·
@@ -53,7 +53,7 @@ AetherWall muestra imágenes, GIF, WebP animados, vídeos o escenas web **detrá
 
 ---
 
-## Qué incluye (`v0.9.1-alpha`)
+## Qué incluye (`v0.9.2-alpha`)
 
 | Área | Estado | Detalle |
 |---|---|---|

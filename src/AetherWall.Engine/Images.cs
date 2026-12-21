@@ -64,12 +64,15 @@ internal static class StillImage
         return canvas;
     }
 
+    // Array explícito (no expresión de colección) para compatibilidad CCW de CsWinRT en NativeAOT.
+    private static readonly string[] OrientationProperties = ["System.Photo.Orientation"];
+
     /// <summary>True when the EXIF orientation turns the picture by 90 or 270 degrees.</summary>
     private static async Task<bool> IsSidewaysAsync(BitmapDecoder decoder)
     {
         try
         {
-            var properties = await decoder.BitmapProperties.GetPropertiesAsync(["System.Photo.Orientation"]);
+            var properties = await decoder.BitmapProperties.GetPropertiesAsync(OrientationProperties);
             if (properties.TryGetValue("System.Photo.Orientation", out var value) && value.Value is not null)
             {
                 return Convert.ToInt32(value.Value, CultureInfo.InvariantCulture) is >= 5 and <= 8;
@@ -123,6 +126,10 @@ internal sealed class AnimatedImage : IAnimatedFrames
     /// <summary>The current frame, complete: premultiplied BGRA, Width x Height, transparent where the GIF is.</summary>
     public byte[] Canvas { get; }
 
+    // Arrays explícitos (no expresiones de colección) para compatibilidad CCW de CsWinRT en NativeAOT.
+    private static readonly string[] GifScreenProperties = ["/logscrdesc/Width", "/logscrdesc/Height"];
+    private static readonly string[] GifFrameProperties = ["/imgdesc/Left", "/imgdesc/Top", "/grctlext/Delay", "/grctlext/Disposal"];
+
     /// <summary>Returns null when the file is not an animation (one frame, or a format we cannot animate).</summary>
     public static async Task<AnimatedImage?> TryCreateAsync(BitmapDecoder decoder)
     {
@@ -134,13 +141,13 @@ internal sealed class AnimatedImage : IAnimatedFrames
         var (width, height) = ((int)decoder.PixelWidth, (int)decoder.PixelHeight);
         try
         {
-            var screen = await decoder.BitmapContainerProperties.GetPropertiesAsync(["/logscrdesc/Width", "/logscrdesc/Height"]);
+            var screen = await decoder.BitmapContainerProperties.GetPropertiesAsync(GifScreenProperties);
             width = ReadInt(screen, "/logscrdesc/Width", width);
             height = ReadInt(screen, "/logscrdesc/Height", height);
         }
-        catch (COMException)
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
-            // No logical screen descriptor: the first frame's size is the best we have.
+            // No logical screen descriptor (or WinRT metadata projection unavailable in NativeAOT): use frame size.
         }
 
         return width > 0 && height > 0 ? new AnimatedImage(decoder, width, height) : null;
@@ -197,15 +204,15 @@ internal sealed class AnimatedImage : IAnimatedFrames
         int left = 0, top = 0, delay = 0, disposal = 0;
         try
         {
-            var p = await frame.BitmapProperties.GetPropertiesAsync(["/imgdesc/Left", "/imgdesc/Top", "/grctlext/Delay", "/grctlext/Disposal"]);
+            var p = await frame.BitmapProperties.GetPropertiesAsync(GifFrameProperties);
             left = ReadInt(p, "/imgdesc/Left", 0);
             top = ReadInt(p, "/imgdesc/Top", 0);
             delay = ReadInt(p, "/grctlext/Delay", 0);
             disposal = ReadInt(p, "/grctlext/Disposal", 0);
         }
-        catch (COMException)
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
-            // Frame without metadata: full picture, default speed.
+            // Frame without metadata (or WinRT metadata projection unavailable in NativeAOT): full picture, default speed.
         }
 
         // The delay is stored in hundredths of a second. Like browsers do, anything faster than 50 fps
