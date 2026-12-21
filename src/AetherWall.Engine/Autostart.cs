@@ -16,7 +16,25 @@ public sealed class Autostart(string runKeyPath, string approvedKeyPath, string 
         @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run",
         "AetherWall" + AppPaths.InstanceSuffix);
 
-    public static string CommandFor(string exePath) => $"\"{exePath}\" {EngineHost.CommandLineSwitch}";
+    public static string CommandFor(string exePath)
+    {
+        if (string.Equals(Path.GetFileName(exePath), EngineHost.NativeExeName, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"\"{exePath}\"";
+        }
+
+        var dir = Path.GetDirectoryName(exePath);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            var nativeEngine = Path.Combine(dir, EngineHost.NativeExeName);
+            if (File.Exists(nativeEngine))
+            {
+                return $"\"{nativeEngine}\"";
+            }
+        }
+
+        return $"\"{exePath}\" {EngineHost.CommandLineSwitch}";
+    }
 
     /// <summary>True when Windows will start AetherWall at sign-in.</summary>
     public bool IsEnabled()
