@@ -136,6 +136,8 @@ public sealed class AppState
 
     public bool Muted { get; set; } = true;
 
+    public int Volume { get; set; } = 35;
+
     public PauseMode Pause { get; set; } = PauseMode.Covered;
 
     public FitMode Fit { get; set; } = FitMode.Fill;

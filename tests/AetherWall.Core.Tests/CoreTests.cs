@@ -876,6 +876,31 @@ public sealed class UpdateConfigTests
         Assert.Equal(@"C:\packages\aetherwall", localSpec.Location);
     }
 
+    [Fact]
+    public void Volume_defaults_to_35_and_persists_in_state_json()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "aetherwall-vol-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new JsonStore<AppState>(Path.Combine(dir, "state.json"), CoreJsonContext.Default.AppState);
+            Assert.Equal(35, store.Load().Volume);
+
+            var state = new AppState { Volume = 20, Muted = false };
+            store.Save(state);
+
+            var loaded = store.Load();
+            Assert.Equal(20, loaded.Volume);
+            Assert.False(loaded.Muted);
+        }
+        finally
+        {
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
     [Theory]
     [InlineData("0.1.0-alpha+16f68331c17b", "v0.1.0-alpha")]
     [InlineData("1.0.0+abcdef", "v1.0.0")]

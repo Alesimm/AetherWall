@@ -16,7 +16,7 @@ internal sealed class WallpaperWindow : IDisposable
 
     /// <param name="problemChanged">Called on the engine thread whenever <see cref="Problem"/> changes.</param>
     public WallpaperWindow(DesktopHost host, WallpaperRequest request, Compositor compositor, ImageSurfaceFactory surfaces, bool muted,
-        Action problemChanged)
+        int volume, Action problemChanged)
     {
         Request = request;
         _problemChanged = problemChanged;
@@ -31,7 +31,7 @@ internal sealed class WallpaperWindow : IDisposable
 
         _renderer = request.Kind switch
         {
-            WallpaperKind.Video => new VideoRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, muted, request.Fit, ReportProblem),
+            WallpaperKind.Video => new VideoRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, muted, volume, request.Fit, ReportProblem),
             WallpaperKind.Web => new WebRenderer(request, muted, ReportProblem),
             WallpaperKind.Shader => new ShaderRenderer(Hwnd, request.Path, b, request.ShaderTargetFps, ReportProblem),
             _ => new ImageRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, request.Fit, ReportProblem,
@@ -93,6 +93,8 @@ internal sealed class WallpaperWindow : IDisposable
     }
 
     public void SetMuted(bool muted) => _renderer.SetMuted(muted);
+
+    public void SetVolume(int volume) => _renderer.SetVolume(volume);
 
     public void Dispose()
     {

@@ -80,6 +80,11 @@ public sealed partial class MainWindow : Window, IDisposable
     private const int HoverPreviewHeight = 270;
 
     private readonly DispatcherTimer _hoverPreviewTimer = new() { Interval = TimeSpan.FromMilliseconds(550) };
+    private readonly DispatcherTimer _volumeDebounceTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
+    private readonly DispatcherTimer _discoverTipTimer = new() { Interval = TimeSpan.FromSeconds(10) };
+    private bool _discoverTipShownOnce;
+    private Storyboard? _discoverTipStoryboard;
+    private int _pendingVolume = 35;
     private readonly UpdateService _updates = new();
     private CancellationTokenSource? _discoverCts;
     private sealed record HoverPreviewRequest(
@@ -179,6 +184,8 @@ public sealed partial class MainWindow : Window, IDisposable
         _updateTimer.Start();
 
         _hoverPreviewTimer.Tick += (_, _) => StartActiveHoverPreview();
+        _volumeDebounceTimer.Tick += (_, _) => FlushPendingVolume();
+        _discoverTipTimer.Tick += (_, _) => HideDiscoverTip();
 
         Activated += (_, e) =>
         {
@@ -198,6 +205,8 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         _statusTimer.Stop();
         _updateTimer.Stop();
+        _volumeDebounceTimer.Stop();
+        _discoverTipTimer.Stop();
         _downloadsWatcher?.Dispose();
         _downloadsWatcher = null;
         StopHoverPreview();
@@ -404,6 +413,9 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         _loadingOptions = true;
         SoundSwitch.IsOn = !_state.Muted;
+        var vol = Math.Clamp(_state.Volume, 0, 100);
+        VolumeSlider.Value = vol;
+        VolumeValueText.Text = $"{vol} %";
         AutostartSwitch.IsOn = ReadAutostart();
         ProfileBox.SelectedItem = ProfileChoices.First(c => c.Value == _state.Profile);
         RefreshTranslucentTbStatus();
@@ -1003,6 +1015,28 @@ public sealed partial class MainWindow : Window, IDisposable
         SaveStateAndNotifyEngine();
     }
 
+    private void OnVolumeChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        var vol = Math.Clamp((int)Math.Round(e.NewValue), 0, 100);
+        VolumeValueText.Text = $"{vol} %";
+        if (_loadingOptions)
+        {
+            return;
+        }
+
+        _pendingVolume = vol;
+        _volumeDebounceTimer.Stop();
+        _volumeDebounceTimer.Start();
+    }
+
+    private void FlushPendingVolume()
+    {
+        _volumeDebounceTimer.Stop();
+        _state = _stateStore.Load();
+        _state.Volume = _pendingVolume;
+        SaveStateAndNotifyEngine();
+    }
+
     private void OnOptionSelected(object sender, SelectionChangedEventArgs e) => OnOptionToggled(sender, e);
 
     private void SaveStateAndNotifyEngine()
@@ -1315,7 +1349,64 @@ public sealed partial class MainWindow : Window, IDisposable
             _discoverLoadedOnce = true;
             await RunDiscoverSearchAsync("popular");
         }
+
+        if (!_discoverTipShownOnce)
+        {
+            _discoverTipShownOnce = true;
+            ShowDiscoverTip();
+        }
     }
+
+    private void ShowDiscoverTip()
+    {
+        _discoverTipStoryboard?.Stop();
+        DiscoverTipBanner.Visibility = Visibility.Visible;
+        var sb = new Storyboard();
+        var fadeIn = new DoubleAnimation
+        {
+            From = 0,
+            To = 1,
+            Duration = TimeSpan.FromMilliseconds(220),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+        };
+        Storyboard.SetTarget(fadeIn, DiscoverTipBanner);
+        Storyboard.SetTargetProperty(fadeIn, "Opacity");
+        sb.Children.Add(fadeIn);
+        _discoverTipStoryboard = sb;
+        sb.Begin();
+
+        _discoverTipTimer.Stop();
+        _discoverTipTimer.Start();
+    }
+
+    private void HideDiscoverTip()
+    {
+        _discoverTipTimer.Stop();
+        _discoverTipStoryboard?.Stop();
+        if (DiscoverTipBanner.Visibility != Visibility.Visible)
+        {
+            return;
+        }
+
+        var sb = new Storyboard();
+        var fadeOut = new DoubleAnimation
+        {
+            To = 0,
+            Duration = TimeSpan.FromMilliseconds(360),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+        };
+        Storyboard.SetTarget(fadeOut, DiscoverTipBanner);
+        Storyboard.SetTargetProperty(fadeOut, "Opacity");
+        sb.Children.Add(fadeOut);
+        sb.Completed += (_, _) =>
+        {
+            DiscoverTipBanner.Visibility = Visibility.Collapsed;
+        };
+        _discoverTipStoryboard = sb;
+        sb.Begin();
+    }
+
+    private void OnDismissDiscoverTipClick(object sender, RoutedEventArgs e) => HideDiscoverTip();
 
     private void OnNavSettingsClick(object sender, RoutedEventArgs e)
     {

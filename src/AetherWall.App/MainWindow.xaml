@@ -774,89 +774,125 @@
                                 DisplayMemberPath="Label"
                                 FontSize="12"
                                 SelectionChanged="OnDiscoverFilterChanged" />
+                            <Button
+                                x:Name="DiscoverMoreButton"
+                                Height="30"
+                                Padding="11,0,10,0"
+                                AutomationProperties.Name="Más sitios y acciones"
+                                Background="{StaticResource StudioCardBrush}"
+                                BorderBrush="{StaticResource StudioBorderBrush}"
+                                CornerRadius="8"
+                                FontSize="12"
+                                ToolTipService.ToolTip="Buscar en páginas externas, añadir shaders o importar">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock VerticalAlignment="Center" Text="Más sitios" />
+                                    <FontIcon VerticalAlignment="Center" FontSize="9" Foreground="{StaticResource StudioMutedBrush}" Glyph="&#xE70D;" />
+                                </StackPanel>
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuFlyoutItem Click="OnOpenExternalSiteClick" Tag="https://www.desktophut.com/" Text="DesktopHut">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE774;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Click="OnOpenExternalSiteClick" Tag="https://moewalls.com/" Text="MoeWalls">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE774;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Click="OnOpenExternalSiteClick" Tag="https://mylivewallpapers.com/" Text="MyLiveWallpapers">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE774;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutSeparator />
+                                        <MenuFlyoutItem Click="OnAddBuiltInShadersClick" Text="Añadir shaders base (HLSL)">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE790;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem Click="OnAddClick" Text="Importar archivo…">
+                                            <MenuFlyoutItem.Icon>
+                                                <FontIcon Glyph="&#xE8E5;" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
                         </StackPanel>
                     </Grid>
 
                     <!--  Results Area  -->
                     <ScrollViewer Grid.Row="2" Padding="32,0,32,16" VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="14">
-                            <!--  Franja discreta de sitios externos populares (autos, anime, paisajes animados)  -->
+                            <!--  Aviso compacto y auto-ocultable con acceso rápido a más sitios  -->
                             <Border
-                                Padding="14,10"
+                                x:Name="DiscoverTipBanner"
+                                Padding="14,9,8,9"
                                 Background="{StaticResource StudioCardBrush}"
                                 BorderBrush="{StaticResource StudioBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="10">
-                                <Grid ColumnSpacing="12">
+                                CornerRadius="10"
+                                Opacity="0"
+                                Visibility="Collapsed">
+                                <Grid ColumnSpacing="10">
                                     <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
-                                        <FontIcon
-                                            FontSize="12.5"
-                                            Foreground="{StaticResource StudioAccentBrush}"
-                                            Glyph="&#xE774;" />
-                                        <TextBlock
-                                            VerticalAlignment="Center"
-                                            FontSize="12"
-                                            Foreground="{StaticResource StudioBodyBrush}"
-                                            Text="¿Más vídeos animados (autos, anime, paisajes)? Descárgalos desde tu navegador y arrástralos aquí:"
-                                            TextTrimming="CharacterEllipsis" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="6">
-                                        <Button
-                                            Height="28"
-                                            Padding="11,0"
-                                            Background="{StaticResource StudioElevatedBrush}"
-                                            BorderBrush="{StaticResource StudioBorderBrush}"
-                                            Click="OnOpenExternalSiteClick"
-                                            Content="DesktopHut"
-                                            CornerRadius="7"
-                                            FontSize="11.5"
-                                            Tag="https://www.desktophut.com/" />
-                                        <Button
-                                            Height="28"
-                                            Padding="11,0"
-                                            Background="{StaticResource StudioElevatedBrush}"
-                                            BorderBrush="{StaticResource StudioBorderBrush}"
-                                            Click="OnOpenExternalSiteClick"
-                                            Content="MoeWalls"
-                                            CornerRadius="7"
-                                            FontSize="11.5"
-                                            Tag="https://moewalls.com/" />
-                                        <Button
-                                            Height="28"
-                                            Padding="11,0"
-                                            Background="{StaticResource StudioElevatedBrush}"
-                                            BorderBrush="{StaticResource StudioBorderBrush}"
-                                            Click="OnOpenExternalSiteClick"
-                                            Content="MyLiveWallpapers"
-                                            CornerRadius="7"
-                                            FontSize="11.5"
-                                            Tag="https://mylivewallpapers.com/" />
-                                        <Button
-                                            Height="28"
-                                            Padding="11,0"
-                                            Background="{StaticResource StudioElevatedBrush}"
-                                            BorderBrush="{StaticResource StudioBorderBrush}"
-                                            Click="OnAddBuiltInShadersClick"
-                                            Content="Shaders base"
-                                            CornerRadius="7"
-                                            FontSize="11.5"
-                                            ToolTipService.ToolTip="Añadir los shaders HLSL nativos incluidos (Aurora Waves y Obsidian Flow)" />
-                                        <Button
-                                            Height="28"
-                                            Padding="12,0"
-                                            Background="{StaticResource StudioAccentBrush}"
-                                            BorderThickness="0"
-                                            Click="OnAddClick"
-                                            Content="Importar..."
-                                            CornerRadius="7"
-                                            FontSize="11.5"
-                                            FontWeight="SemiBold"
-                                            Foreground="{StaticResource StudioAccentTextBrush}" />
-                                    </StackPanel>
+                                    <FontIcon
+                                        Grid.Column="0"
+                                        VerticalAlignment="Center"
+                                        FontSize="12.5"
+                                        Foreground="{StaticResource StudioAccentBrush}"
+                                        Glyph="&#xE774;" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        VerticalAlignment="Center"
+                                        FontSize="12"
+                                        Foreground="{StaticResource StudioBodyBrush}"
+                                        Text="¿Más vídeos animados (autos, anime, paisajes)? Explora en tu navegador y arrastra el archivo aquí."
+                                        TextWrapping="Wrap" />
+                                    <Button
+                                        Grid.Column="2"
+                                        Height="26"
+                                        Padding="10,0"
+                                        VerticalAlignment="Center"
+                                        Background="{StaticResource StudioElevatedBrush}"
+                                        BorderBrush="{StaticResource StudioBorderBrush}"
+                                        CornerRadius="6"
+                                        FontSize="11.5">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <TextBlock VerticalAlignment="Center" Text="Buscar" />
+                                            <FontIcon VerticalAlignment="Center" FontSize="8.5" Foreground="{StaticResource StudioMutedBrush}" Glyph="&#xE70D;" />
+                                        </StackPanel>
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuFlyoutItem Click="OnOpenExternalSiteClick" Tag="https://www.desktophut.com/" Text="DesktopHut" />
+                                                <MenuFlyoutItem Click="OnOpenExternalSiteClick" Tag="https://moewalls.com/" Text="MoeWalls" />
+                                                <MenuFlyoutItem Click="OnOpenExternalSiteClick" Tag="https://mylivewallpapers.com/" Text="MyLiveWallpapers" />
+                                                <MenuFlyoutSeparator />
+                                                <MenuFlyoutItem Click="OnAddBuiltInShadersClick" Text="Añadir shaders base (HLSL)" />
+                                                <MenuFlyoutItem Click="OnAddClick" Text="Importar archivo…" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                    <Button
+                                        Grid.Column="3"
+                                        Width="26"
+                                        Height="26"
+                                        Padding="0"
+                                        VerticalAlignment="Center"
+                                        AutomationProperties.Name="Cerrar aviso"
+                                        Background="Transparent"
+                                        BorderThickness="0"
+                                        Click="OnDismissDiscoverTipClick"
+                                        CornerRadius="6"
+                                        ToolTipService.ToolTip="Cerrar">
+                                        <FontIcon FontSize="10" Foreground="{StaticResource StudioMutedBrush}" Glyph="&#xE711;" />
+                                    </Button>
                                 </Grid>
                             </Border>
 
@@ -1001,6 +1037,28 @@
                                         OnContent="Activado"
                                         Toggled="OnOptionToggled" />
                                 </Grid>
+
+                                <StackPanel Spacing="6">
+                                    <Grid>
+                                        <TextBlock VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource StudioBodyBrush}" Text="Volumen de los vídeos" />
+                                        <TextBlock
+                                            x:Name="VolumeValueText"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Center"
+                                            FontSize="12.5"
+                                            FontWeight="SemiBold"
+                                            Foreground="{StaticResource StudioAccentBrush}"
+                                            Text="35 %" />
+                                    </Grid>
+                                    <Slider
+                                        x:Name="VolumeSlider"
+                                        AutomationProperties.Name="Volumen de los vídeos"
+                                        Maximum="100"
+                                        Minimum="0"
+                                        StepFrequency="1"
+                                        Value="35"
+                                        ValueChanged="OnVolumeChanged" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
 

@@ -65,8 +65,10 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
     private volatile bool _stopRequested;
     private volatile bool _paused;
     private volatile bool _muted;
+    private volatile int _volume;
     private volatile bool _pauseDirty;
     private volatile bool _muteDirty;
+    private volatile bool _volumeDirty;
     private volatile string? _failure;
     private double _savedPositionSeconds;
     private bool _deepSuspended;
@@ -86,6 +88,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         int width,
         int height,
         bool muted,
+        int volume,
         bool paused,
         FitMode fit,
         Action onReady,
@@ -101,6 +104,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         _height = Math.Max(1, height);
         _fit = fit;
         _muted = muted;
+        _volume = Math.Clamp(volume, 0, 100);
         _paused = paused;
         _onReady = onReady;
         _onFailed = onFailed;
@@ -313,6 +317,19 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         _wakeup?.Set();
     }
 
+    public void SetVolume(int volume)
+    {
+        var clamped = Math.Clamp(volume, 0, 100);
+        if (_volume == clamped)
+        {
+            return;
+        }
+
+        _volume = clamped;
+        _volumeDirty = true;
+        _wakeup?.Set();
+    }
+
     public void SetDeepSuspended(bool suspended)
     {
         if (_deepSuspended == suspended || _disposed)
@@ -499,6 +516,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
             SetOption(mpv, "input-cursor", "no");
             SetOption(mpv, "video-timing-offset", "0.02");
             SetOption(mpv, "mute", _muted ? "yes" : "no");
+            SetOption(mpv, "volume", _volume.ToString(CultureInfo.InvariantCulture));
             SetOption(mpv, "pause", _paused ? "yes" : "no");
 
             if (_savedPositionSeconds > 0.5)
@@ -565,6 +583,12 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
                     _muteDirty = false;
                     var flag = _muted ? 1 : 0;
                     SetPropertyFlag(mpv, "mute", flag);
+                }
+
+                if (_volumeDirty)
+                {
+                    _volumeDirty = false;
+                    SetPropertyDouble(mpv, "volume", _volume);
                 }
 
                 // Drain all pending mpv events.
@@ -740,6 +764,15 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
         fixed (byte* n = nameBytes)
         {
             MpvNative.mpv_set_property(mpv, n, MpvFormatFlag, &value);
+        }
+    }
+
+    private static void SetPropertyDouble(nint mpv, string name, double value)
+    {
+        var nameBytes = Encoding.UTF8.GetBytes(name + '\0');
+        fixed (byte* n = nameBytes)
+        {
+            MpvNative.mpv_set_property(mpv, n, MpvFormatDouble, &value);
         }
     }
 

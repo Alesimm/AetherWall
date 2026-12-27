@@ -70,6 +70,10 @@ internal sealed class WebRenderer : IWallpaperRenderer
         PostControl(WebHostRunner.MuteMessage, muted ? 1u : 0u);
     }
 
+    public void SetVolume(int volume)
+    {
+    }
+
     public void SetDeepSuspended(bool suspended)
     {
         if (_deepSuspended == suspended || _disposed || _resolved is null)
