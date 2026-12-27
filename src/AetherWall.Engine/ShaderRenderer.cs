@@ -192,6 +192,10 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
     {
     }
 
+    public void SetVolume(int volume)
+    {
+    }
+
     public nint? HandleMessage(nint hwnd, uint message, nuint wParam, nint lParam)
     {
         if (message == Native.WM_TIMER && wParam == RenderTimer)

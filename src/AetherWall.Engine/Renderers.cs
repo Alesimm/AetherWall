@@ -27,6 +27,7 @@ internal interface IWallpaperRenderer : IDisposable
     void SetDeepSuspended(bool suspended);
 
     void SetMuted(bool muted);
+    void SetVolume(int volume);
 
     nint? HandleMessage(nint hwnd, uint message, nuint wParam, nint lParam);
 }
@@ -200,6 +201,10 @@ internal sealed class ImageRenderer : IWallpaperRenderer
     }
 
     public void SetMuted(bool muted)
+    {
+    }
+
+    public void SetVolume(int volume)
     {
     }
 
@@ -630,12 +635,13 @@ internal sealed class VideoRenderer : IWallpaperRenderer
     private (int Width, int Height) _videoSize;
     private TimeSpan _savedPosition;
     private bool _muted;
+    private int _volume;
     private bool _paused;
     private bool _deepSuspended;
     private bool _disposed;
 
     public VideoRenderer(nint hwnd, Compositor compositor, ImageSurfaceFactory surfaces, string path, int width, int height,
-        bool muted, FitMode fit, Action<string?> reportProblem)
+        bool muted, int volume, FitMode fit, Action<string?> reportProblem)
     {
         _path = path;
         _name = Path.GetFileName(path);
@@ -646,6 +652,7 @@ internal sealed class VideoRenderer : IWallpaperRenderer
         _compositor = compositor;
         _surfaces = surfaces;
         _muted = muted;
+        _volume = Math.Clamp(volume, 0, 100);
         _reportProblem = reportProblem;
         _visuals = new WallpaperVisuals(hwnd, compositor);
 
@@ -722,6 +729,21 @@ internal sealed class VideoRenderer : IWallpaperRenderer
         if (_player is not null)
         {
             _player.IsMuted = muted;
+        }
+    }
+
+    public void SetVolume(int volume)
+    {
+        _volume = Math.Clamp(volume, 0, 100);
+        if (_mpv is not null)
+        {
+            _mpv.SetVolume(_volume);
+            return;
+        }
+
+        if (_player is not null)
+        {
+            _player.Volume = _volume / 100.0;
         }
     }
 
@@ -844,6 +866,7 @@ internal sealed class VideoRenderer : IWallpaperRenderer
             _width,
             _height,
             _muted,
+            _volume,
             _paused,
             _fit,
             onReady: () =>
@@ -864,6 +887,7 @@ internal sealed class VideoRenderer : IWallpaperRenderer
         {
             IsLoopingEnabled = true,
             IsMuted = _muted,
+            Volume = _volume / 100.0,
             AutoPlay = !_paused,
             AudioCategory = MediaPlayerAudioCategory.Media,
         };

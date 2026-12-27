@@ -367,12 +367,13 @@ internal sealed unsafe class EngineApp
             if (_windows.TryGetValue(id, out var existing))
             {
                 existing.SetMuted(_state.Muted);
+                existing.SetVolume(_state.Volume);
                 continue;
             }
 
             try
             {
-                _windows[id] = new WallpaperWindow(_host, request, _compositor!, _surfaces!, _state.Muted, WriteStatus);
+                _windows[id] = new WallpaperWindow(_host, request, _compositor!, _surfaces!, _state.Muted, _state.Volume, WriteStatus);
                 Log.Info($"Wallpaper on display {request.Monitor.ShortName}: {Path.GetFileName(request.Path)} ({request.Kind}, {request.Fit})");
             }
             catch (Exception ex)
