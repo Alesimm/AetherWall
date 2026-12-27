@@ -838,34 +838,59 @@ public sealed partial class MainWindow : Window, IDisposable
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Log.Warn($"No se pudo abrir Microsoft Store ({ex.Message}); abriendo enlace web oficial.");
-            try
-            {
-                Process.Start(new ProcessStartInfo(TranslucentTbStoreWebUrl) { UseShellExecute = true })?.Dispose();
-            }
-            catch (Exception webEx) when (webEx is System.ComponentModel.Win32Exception or InvalidOperationException)
-            {
-                Log.Warn($"No se pudo abrir el navegador: {webEx.Message}");
-                ShowNotice("No se pudo abrir Microsoft Store. Busca «TranslucentTB» en la tienda oficial de Microsoft.");
-            }
+            OpenUrlOrShowFallback(TranslucentTbStoreWebUrl);
         }
     }
 
     private void OnOpenExternalSiteClick(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: string url } || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+        // MenuFlyoutItem no hereda de Button; FrameworkElement funciona para menús y botones.
+        if (sender is not FrameworkElement { Tag: string url })
         {
+            return;
+        }
+
+        OpenUrlOrShowFallback(url);
+    }
+
+    private void OpenUrlOrShowFallback(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+        {
+            ShowNotice("El enlace no es válido.");
             return;
         }
 
         try
         {
             Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose();
+            return;
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Log.Warn($"No se pudo abrir '{uri.Host}': {ex.Message}");
-            ShowNotice($"No se pudo abrir {uri.Host} en tu navegador.");
         }
+
+        ShowModal(
+            title: "Abrir enlace manualmente",
+            message: $"No se pudo abrir el navegador automáticamente. Copia este enlace y ábrelo en tu navegador:\n\n{uri.AbsoluteUri}",
+            iconGlyph: "\uE774",
+            primaryText: "Copiar enlace",
+            secondaryText: "Cerrar",
+            onPrimary: () =>
+            {
+                try
+                {
+                    var data = new DataPackage();
+                    data.SetText(uri.AbsoluteUri);
+                    Clipboard.SetContent(data);
+                    Clipboard.Flush();
+                }
+                catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
+                {
+                    Log.Warn($"No se pudo copiar el enlace: {ex.Message}");
+                }
+            });
     }
 
     private void OnAddBuiltInShadersClick(object sender, RoutedEventArgs e)
