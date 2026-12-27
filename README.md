@@ -9,7 +9,7 @@
 Imágenes · GIF y WebP animados · Vídeos · Fondos web aislados · Varios monitores
 
 <p>
-  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión (v0.9.2-alpha)</strong></a>
+  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión (v1.0.0)</strong></a>
   ·
   <a href="SECURITY.md">Seguridad</a>
   ·
@@ -53,7 +53,7 @@ AetherWall muestra imágenes, GIF, WebP animados, vídeos o escenas web **detrá
 
 ---
 
-## Qué incluye (`v0.9.2-alpha`)
+## Qué incluye (`v1.0.0`)
 
 | Área | Estado | Detalle |
 |---|---|---|
@@ -68,7 +68,9 @@ AetherWall muestra imágenes, GIF, WebP animados, vídeos o escenas web **detrá
 | Descubrir | ✅ | Workshop gratuito (vídeos animados MIT), Wallhaven SFW y accesos rápidos a DesktopHut, MoeWalls y MyLiveWallpapers |
 | Motor nativo | ✅ | `AetherWallEngine.exe` separado (NativeAOT, ~6 MB) + animación de bienvenida |
 | Barra de tareas | ✅ | Enlace seguro en *Configuración* a **TranslucentTB** oficial (Microsoft Store), sin inyección ni hooks |
-| Shaders HLSL / Plugins | 🔜 | Planeados para futuras versiones |
+| Shaders HLSL | ✅ | Shaders `.hlsl` nativos en Direct3D 11 con interacción del ratón (*Aurora Waves* y *Obsidian Flow* incluidos) |
+| Descargas | ✅ | Detección discreta de fondos nuevos en *Descargas* para importarlos con un clic |
+| Plugins | 🔜 | Extensiones declarativas de contenido (paquetes `.awp` y shaders `.hlsl`, sin DLLs arbitrarias) |
 
 ---
 
@@ -81,6 +83,7 @@ Valores orientativos medidos en Windows 11 a 1080p:
 | Uso | CPU | RAM (WS / privada) | GPU 3D |
 |---|---:|---:|---:|
 | Imagen fija 4K | ~0 % | ~1 / 68 MB | 0 % |
+| Shader HLSL 1080p activo (Direct3D 11) | ~0 % | ~5 / 60 MB | < 1 % |
 | Vídeo 1080p en pausa | ~0 % | ~7 / 123 MB | 0 % |
 | Vídeo 1080p activo (Media Foundation) | < 1 % | ~41 / 157 MB | < 1 % |
 | Vídeo 4K activo (Media Foundation) | < 1 % | ~75 / 323 MB | < 1 % |

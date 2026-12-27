@@ -585,6 +585,58 @@
                     </ScrollViewer>
                 </Grid>
 
+                <!--  Aviso flotante discreto cuando aparece un fondo nuevo en Descargas  -->
+                <Border
+                    x:Name="DownloadBanner"
+                    Grid.Row="1"
+                    Margin="0,0,0,22"
+                    Padding="14,10"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Bottom"
+                    Background="#F016181D"
+                    BorderBrush="#88F07D63"
+                    BorderThickness="1"
+                    Canvas.ZIndex="80"
+                    CornerRadius="12"
+                    Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <FontIcon
+                            VerticalAlignment="Center"
+                            FontSize="14"
+                            Foreground="{StaticResource StudioAccentBrush}"
+                            Glyph="&#xE896;" />
+                        <TextBlock
+                            x:Name="DownloadBannerText"
+                            MaxWidth="360"
+                            VerticalAlignment="Center"
+                            FontSize="12.5"
+                            Foreground="{StaticResource StudioInkBrush}"
+                            Text="Nuevo fondo detectado"
+                            TextTrimming="CharacterEllipsis" />
+                        <Button
+                            Height="28"
+                            Padding="12,0"
+                            Background="{StaticResource StudioAccentBrush}"
+                            BorderThickness="0"
+                            Click="OnImportDetectedDownloadClick"
+                            Content="Importar"
+                            CornerRadius="7"
+                            FontSize="12"
+                            FontWeight="SemiBold"
+                            Foreground="{StaticResource StudioAccentTextBrush}" />
+                        <Button
+                            Height="28"
+                            Padding="10,0"
+                            Background="Transparent"
+                            BorderThickness="0"
+                            Click="OnDismissDetectedDownloadClick"
+                            Content="Descartar"
+                            CornerRadius="7"
+                            FontSize="12"
+                            Foreground="{StaticResource StudioMutedBrush}" />
+                    </StackPanel>
+                </Border>
+
                 <!--  Online Discover / Workshop View (AetherWall Workshop + Wallhaven SFW)  -->
                 <Grid x:Name="DiscoverView" Grid.Row="1" Visibility="Collapsed">
                     <Grid.RowDefinitions>
@@ -783,6 +835,16 @@
                                             CornerRadius="7"
                                             FontSize="11.5"
                                             Tag="https://mylivewallpapers.com/" />
+                                        <Button
+                                            Height="28"
+                                            Padding="11,0"
+                                            Background="{StaticResource StudioElevatedBrush}"
+                                            BorderBrush="{StaticResource StudioBorderBrush}"
+                                            Click="OnAddBuiltInShadersClick"
+                                            Content="Shaders base"
+                                            CornerRadius="7"
+                                            FontSize="11.5"
+                                            ToolTipService.ToolTip="Añadir los shaders HLSL nativos incluidos (Aurora Waves y Obsidian Flow)" />
                                         <Button
                                             Height="28"
                                             Padding="12,0"

@@ -98,6 +98,8 @@ public sealed partial class MainWindow : Window, IDisposable
     private byte[]? _hoverPreviewBytes;
     private Storyboard? _hoverPreviewStoryboard;
     private bool _welcomePlayed;
+    private FileSystemWatcher? _downloadsWatcher;
+    private string? _detectedDownloadPath;
     private string _activeDiscoverCategory = "popular";
     private bool _discoverLoadedOnce;
     private bool _syncingDiscoverFilters;
@@ -188,6 +190,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
         Closed += (_, _) => Dispose();
 
+        StartDownloadsWatcher();
         _ = CheckForUpdatesAsync(silent: true);
     }
 
@@ -195,6 +198,8 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         _statusTimer.Stop();
         _updateTimer.Stop();
+        _downloadsWatcher?.Dispose();
+        _downloadsWatcher = null;
         StopHoverPreview();
     }
 
@@ -851,6 +856,104 @@ public sealed partial class MainWindow : Window, IDisposable
         }
     }
 
+    private void OnAddBuiltInShadersClick(object sender, RoutedEventArgs e)
+    {
+        var shadersDir = Path.Combine(AppContext.BaseDirectory, "catalog", "shaders");
+        if (!Directory.Exists(shadersDir))
+        {
+            ShowNotice("No se encontraron los shaders incluidos.");
+            return;
+        }
+
+        var files = Directory.EnumerateFiles(shadersDir, "*.hlsl").OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+        if (files.Count == 0)
+        {
+            ShowNotice("No hay shaders HLSL disponibles en esta instalación.");
+            return;
+        }
+
+        AddFiles(files);
+        _showingDiscover = false;
+        _showingSettings = false;
+        _activeFilter = "all";
+        UpdateNavVisuals();
+        RefreshView();
+    }
+
+    private void StartDownloadsWatcher()
+    {
+        var downloadsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        if (!Directory.Exists(downloadsDir))
+        {
+            return;
+        }
+
+        try
+        {
+            _downloadsWatcher = new FileSystemWatcher(downloadsDir)
+            {
+                NotifyFilter = NotifyFilters.FileName | NotifyFilters.CreationTime,
+                IncludeSubdirectories = false,
+                EnableRaisingEvents = true,
+            };
+            _downloadsWatcher.Created += (_, ev) => OnDownloadFileEvent(ev.FullPath);
+            _downloadsWatcher.Renamed += (_, ev) => OnDownloadFileEvent(ev.FullPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            Log.Warn($"No se pudo vigilar Descargas: {ex.Message}");
+        }
+    }
+
+    private void OnDownloadFileEvent(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path) || !MediaFormats.TryGetKind(path, out var kind))
+        {
+            return;
+        }
+
+        // Solo sugerimos fondos animados/web/shaders o imágenes nuevas; ignoramos archivos temporales del navegador.
+        if (kind == WallpaperKind.Image && !MediaFormats.MayBeAnimated(path))
+        {
+            return;
+        }
+
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (_library.Items.Any(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase)))
+            {
+                return;
+            }
+
+            _detectedDownloadPath = path;
+            DownloadBannerText.Text = $"Nuevo fondo en Descargas: {Path.GetFileName(path)}";
+            DownloadBanner.Visibility = Visibility.Visible;
+        });
+    }
+
+    private void OnImportDetectedDownloadClick(object sender, RoutedEventArgs e)
+    {
+        var path = _detectedDownloadPath;
+        _detectedDownloadPath = null;
+        DownloadBanner.Visibility = Visibility.Collapsed;
+        if (path is null || !File.Exists(path))
+        {
+            return;
+        }
+
+        AddFiles([path]);
+        _showingDiscover = false;
+        _showingSettings = false;
+        UpdateNavVisuals();
+        RefreshView();
+    }
+
+    private void OnDismissDetectedDownloadClick(object sender, RoutedEventArgs e)
+    {
+        _detectedDownloadPath = null;
+        DownloadBanner.Visibility = Visibility.Collapsed;
+    }
+
     private void OnOptionToggled(object sender, RoutedEventArgs e)
     {
         if (_loadingOptions)
@@ -1391,12 +1494,14 @@ public sealed partial class MainWindow : Window, IDisposable
         {
             WallpaperKind.Video => "Vídeo",
             WallpaperKind.Web => "Web",
+            WallpaperKind.Shader => "Shader",
             _ => req.IsAnimatedImage ? "Animado" : "Imagen",
         };
         HoverPreviewBadgeGlyph.Glyph = req.Kind switch
         {
             WallpaperKind.Video => "\uE714",
             WallpaperKind.Web => "\uE774",
+            WallpaperKind.Shader => "\uE790",
             _ => req.IsAnimatedImage ? "\uE768" : "\uEB9F",
         };
 
@@ -1884,7 +1989,7 @@ public sealed partial class MainWindow : Window, IDisposable
             "favorites" => item.IsFavorite,
             "images" => item.Kind == WallpaperKind.Image,
             "videos" => item.Kind == WallpaperKind.Video,
-            "web" => item.Kind == WallpaperKind.Web,
+            "web" => item.Kind is WallpaperKind.Web or WallpaperKind.Shader,
             _ => true,
         };
         if (!inFilter)

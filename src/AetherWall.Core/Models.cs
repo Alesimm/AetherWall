@@ -7,6 +7,7 @@ public enum WallpaperKind
     Image,
     Video,
     Web,
+    Shader,
 }
 
 /// <summary>When a wallpaper stops playing because nobody can see it.</summary>
@@ -58,7 +59,8 @@ public sealed record PerformancePreset(
     TimeSpan DeepSuspendAfter,
     EcoQoSMode EcoQoS,
     long GifCacheBudgetBytes,
-    PauseMode RecommendedPause)
+    PauseMode RecommendedPause,
+    int ShaderTargetFps = 60)
 {
     public static PerformancePreset For(PerformanceProfile profile) => profile switch
     {
@@ -66,17 +68,20 @@ public sealed record PerformancePreset(
             DeepSuspendAfter: TimeSpan.FromSeconds(60),
             EcoQoS: EcoQoSMode.Always,
             GifCacheBudgetBytes: 128L * 1024 * 1024,
-            RecommendedPause: PauseMode.Covered),
+            RecommendedPause: PauseMode.Covered,
+            ShaderTargetFps: 30),
         PerformanceProfile.HighPerformance => new(
             DeepSuspendAfter: Timeout.InfiniteTimeSpan,
             EcoQoS: EcoQoSMode.Never,
             GifCacheBudgetBytes: 384L * 1024 * 1024,
-            RecommendedPause: PauseMode.Fullscreen),
+            RecommendedPause: PauseMode.Fullscreen,
+            ShaderTargetFps: 60),
         _ => new(
             DeepSuspendAfter: TimeSpan.FromMinutes(5),
             EcoQoS: EcoQoSMode.WhenPaused,
             GifCacheBudgetBytes: 384L * 1024 * 1024,
-            RecommendedPause: PauseMode.Covered),
+            RecommendedPause: PauseMode.Covered,
+            ShaderTargetFps: 60),
     };
 }
 

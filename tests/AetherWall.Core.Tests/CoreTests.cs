@@ -14,6 +14,7 @@ public sealed class MediaFormatsTests
     [InlineData(@"C:\a\clip.ogv", WallpaperKind.Video)]
     [InlineData(@"C:\a\scene.awp", WallpaperKind.Web)]
     [InlineData(@"C:\a\scene.html", WallpaperKind.Web)]
+    [InlineData(@"C:\a\aurora.hlsl", WallpaperKind.Shader)]
     public void Recognises_supported_types(string path, WallpaperKind expected)
     {
         Assert.True(MediaFormats.TryGetKind(path, out var kind));
