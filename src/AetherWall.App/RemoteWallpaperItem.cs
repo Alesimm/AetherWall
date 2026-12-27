@@ -28,6 +28,7 @@ public sealed partial class RemoteWallpaperItem(RemoteWallpaper remote) : INotif
     {
         WallpaperKind.Video => "Vídeo",
         WallpaperKind.Web => "Web",
+        WallpaperKind.Shader => "Shader",
         _ => Remote.IsAnimated ? "GIF" : "Imagen",
     };
 
@@ -35,6 +36,7 @@ public sealed partial class RemoteWallpaperItem(RemoteWallpaper remote) : INotif
     {
         WallpaperKind.Video => "\uE714",
         WallpaperKind.Web => "\uE774",
+        WallpaperKind.Shader => "\uE790",
         _ => "\uEB9F",
     };
 

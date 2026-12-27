@@ -777,3 +777,52 @@ public sealed class MpvPreviewSessionTests : TempFolderTests
         Assert.False(string.IsNullOrWhiteSpace(reason));
     }
 }
+
+public sealed class ShaderRendererTests : TempFolderTests
+{
+    [Fact]
+    public void Compiles_valid_hlsl_pixel_shader_with_aether_params_cbuffer()
+    {
+        const string hlsl = """
+            cbuffer AetherParams : register(b0)
+            {
+                float2 uResolution;
+                float uTime;
+                float uDelta;
+                float2 uMouse;
+                float2 uPadding;
+            };
+            float4 main(float4 pos : SV_Position, float2 uv : TEXCOORD0) : SV_Target
+            {
+                return float4(uv.x, uv.y, frac(uTime + uMouse.x), 1.0);
+            }
+            """;
+
+        var ok = ShaderRenderer.TryCompilePixelShader(hlsl, "test.hlsl", out var bytecode, out var error);
+        Assert.True(ok, error);
+        Assert.Null(error);
+        Assert.NotEmpty(bytecode);
+    }
+
+    [Fact]
+    public void Reports_compiler_error_for_invalid_hlsl()
+    {
+        var ok = ShaderRenderer.TryCompilePixelShader("float4 main() : SV_Target { return broken; }", "bad.hlsl", out var bytecode, out var error);
+        Assert.False(ok);
+        Assert.Empty(bytecode);
+        Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    [Fact]
+    public void Autostart_prefers_native_engine_when_present_beside_app_exe()
+    {
+        var fakeApp = Path.Combine(Dir, "AetherWall.exe");
+        var fakeEngine = Path.Combine(Dir, EngineHost.NativeExeName);
+        File.WriteAllBytes(fakeApp, []);
+
+        Assert.Equal($"\"{fakeApp}\" {EngineHost.CommandLineSwitch}", Autostart.CommandFor(fakeApp));
+
+        File.WriteAllBytes(fakeEngine, []);
+        Assert.Equal($"\"{fakeEngine}\"", Autostart.CommandFor(fakeApp));
+    }
+}

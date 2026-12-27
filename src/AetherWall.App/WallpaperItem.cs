@@ -24,6 +24,7 @@ public sealed partial class WallpaperItem(LibraryItem item) : INotifyPropertyCha
     {
         WallpaperKind.Video => "Vídeo",
         WallpaperKind.Web => "Web",
+        WallpaperKind.Shader => "Shader",
         _ => System.IO.Path.GetExtension(item.Path).Equals(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF" : "Imagen",
     };
 
@@ -32,6 +33,7 @@ public sealed partial class WallpaperItem(LibraryItem item) : INotifyPropertyCha
     {
         WallpaperKind.Video => "\uE714",
         WallpaperKind.Web => "\uE774",
+        WallpaperKind.Shader => "\uE790",
         _ => "\uEB9F",
     };
 
@@ -40,6 +42,7 @@ public sealed partial class WallpaperItem(LibraryItem item) : INotifyPropertyCha
     {
         WallpaperKind.Video => "VÍDEO",
         WallpaperKind.Web => "WEB",
+        WallpaperKind.Shader => "SHADER",
         _ => System.IO.Path.GetExtension(item.Path).Equals(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF" : string.Empty,
     };
 
@@ -60,6 +63,7 @@ public sealed partial class WallpaperItem(LibraryItem item) : INotifyPropertyCha
     {
         WallpaperKind.Video => "Vídeo",
         WallpaperKind.Web => "Fondo web",
+        WallpaperKind.Shader => "Shader HLSL",
         _ => System.IO.Path.GetExtension(item.Path).Equals(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF animado" : "Imagen",
     };
 
@@ -116,6 +120,7 @@ public sealed partial class WallpaperItem(LibraryItem item) : INotifyPropertyCha
         {
             WallpaperKind.Video => $"{Name}, vídeo",
             WallpaperKind.Web => $"{Name}, fondo web",
+            WallpaperKind.Shader => $"{Name}, shader interactivo",
             _ => $"{Name}, imagen",
         }) + (IsFavorite ? ", favorito" : string.Empty);
 }

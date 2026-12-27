@@ -6,7 +6,7 @@
 ## Versiones soportadas
 | Versión | Estado |
 |---|---|
-| `v0.7.x-alpha` | ✅ Soportada |
+| `v1.0.x` | ✅ Soportada |
 
 ## Alcance
 Especialmente relevante: escape del aislamiento de fondos web (WebView2), extracción de paquetes `.awp`, IPC, actualizaciones y descargas.
