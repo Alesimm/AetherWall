@@ -58,6 +58,15 @@ public sealed partial class MainWindow : Window, IDisposable
         new("Wallhaven", "wallhaven"),
     ];
 
+    private static readonly Choice<int>[] SlideshowIntervalChoices =
+        [.. Slideshow.IntervalChoices.Select(m => new Choice<int>(m switch
+        {
+            0 => "Desactivada",
+            60 => "Cada hora",
+            180 => "Cada 3 horas",
+            _ => $"Cada {m} minutos",
+        }, m))];
+
     private static readonly Choice<ContentMediaFilter>[] DiscoverFilterChoices =
     [
         new("Todo", ContentMediaFilter.All),
@@ -124,6 +133,12 @@ public sealed partial class MainWindow : Window, IDisposable
     private WallpaperItem? _menuItem;
     private bool _loadingOptions;
     private bool _refreshingStatus;
+    private bool _dialogOpen;
+    private DateTime _stateStamp;
+    private int _discoverPage = 1;
+    private string _discoverTerm = "popular";
+    private readonly SolidColorBrush _runningBrush = new(ColorHelper.FromArgb(255, 74, 222, 128));
+    private readonly SolidColorBrush _idleBrush = new(ColorHelper.FromArgb(255, 134, 138, 148));
 
     public MainWindow()
     {
@@ -158,6 +173,9 @@ public sealed partial class MainWindow : Window, IDisposable
         PauseBox.ItemsSource = PauseChoices;
         FitBox.ItemsSource = FitChoices;
         ProfileBox.ItemsSource = ProfileChoices;
+
+        SlideshowIntervalBox.ItemsSource = SlideshowIntervalChoices;
+        _stateStamp = StateFileStamp();
 
         RefreshMonitors(force: true);
         RefreshCollectionFilter(selectedCollectionId: null);
@@ -207,8 +225,15 @@ public sealed partial class MainWindow : Window, IDisposable
         _updateTimer.Stop();
         _volumeDebounceTimer.Stop();
         _discoverTipTimer.Stop();
+        _hoverPreviewTimer.Stop();
         _downloadsWatcher?.Dispose();
         _downloadsWatcher = null;
+        _discoverCts?.Cancel();
+        foreach (var card in _discoverItems)
+        {
+            card.DownloadCts?.Cancel();
+        }
+
         StopHoverPreview();
     }
 
@@ -243,6 +268,12 @@ public sealed partial class MainWindow : Window, IDisposable
         }
 
         _welcomePlayed = true;
+        if (!new Windows.UI.ViewManagement.UISettings().AnimationsEnabled)
+        {
+            RemoveWelcomeSplash();
+            return;
+        }
+
         PlayWelcomeSplash();
     }
 
@@ -283,12 +314,14 @@ public sealed partial class MainWindow : Window, IDisposable
         // Salida suave revelando la app
         AddAnim(sb, WelcomeSplashOverlay, "Opacity", 1, 0, 1020, 320, easeInOut);
 
-        sb.Completed += (_, _) =>
-        {
-            WelcomeSplashOverlay.IsHitTestVisible = false;
-            WelcomeSplashOverlay.Visibility = Visibility.Collapsed;
-        };
+        sb.Completed += (_, _) => RemoveWelcomeSplash();
         sb.Begin();
+    }
+
+    private void RemoveWelcomeSplash()
+    {
+        WelcomeSplashOverlay.Visibility = Visibility.Collapsed;
+        Root.Children.Remove(WelcomeSplashOverlay); // libera sus elementos: no vuelve a usarse
     }
 
     private static void AddAnim(
@@ -416,7 +449,19 @@ public sealed partial class MainWindow : Window, IDisposable
         var vol = Math.Clamp(_state.Volume, 0, 100);
         VolumeSlider.Value = vol;
         VolumeValueText.Text = $"{vol} %";
+        VolumeSlider.IsEnabled = !_state.Muted;
         AutostartSwitch.IsOn = ReadAutostart();
+        SlideshowIntervalBox.SelectedItem = SlideshowIntervalChoices.FirstOrDefault(c => c.Value == _state.SlideshowMinutes)
+            ?? SlideshowIntervalChoices[0];
+        List<Choice<string>> sources =
+        [
+            new("Toda la biblioteca", Slideshow.All),
+            new("Solo favoritos", Slideshow.Favorites),
+            .. _library.Collections.Select(c => new Choice<string>($"Colección: {c.Name}", c.Id)),
+        ];
+        SlideshowSourceBox.ItemsSource = sources;
+        SlideshowSourceBox.SelectedItem = sources.FirstOrDefault(c => c.Value == _state.SlideshowSource) ?? sources[0];
+        SlideshowShuffleSwitch.IsOn = _state.SlideshowShuffle;
         ProfileBox.SelectedItem = ProfileChoices.First(c => c.Value == _state.Profile);
         RefreshTranslucentTbStatus();
 
@@ -445,9 +490,21 @@ public sealed partial class MainWindow : Window, IDisposable
         try
         {
             var thumbPath = card.Path;
+            if (card.Kind == WallpaperKind.Shader)
+            {
+                var png = await Task.Run(() => ShaderThumbnailer.GetOrCreate(card.Path));
+                if (png is not null)
+                {
+                    card.Thumbnail = new BitmapImage(new Uri(png));
+                }
+
+                return;
+            }
+
             if (card.Kind == WallpaperKind.Web)
             {
-                var resolved = AwpPackage.Resolve(card.Path);
+                // Validar un .awp implica leerlo y descomprimirlo: fuera del hilo de la interfaz.
+                var resolved = await Task.Run(() => AwpPackage.Resolve(card.Path));
                 if (!resolved.Ok || string.IsNullOrEmpty(resolved.Package?.PreviewPath))
                 {
                     return;
@@ -512,16 +569,18 @@ public sealed partial class MainWindow : Window, IDisposable
         }
     }
 
-    private void AddFiles(IEnumerable<string> paths)
+    private const string SupportedText = "Se aceptan imágenes, vídeos, shaders (.hlsl) y fondos web (.awp/.html).";
+
+    private async Task AddFilesAsync(IEnumerable<string> paths)
     {
         var skipped = 0;
-        var added = 0;
         string? rejectedReason = null;
-        foreach (var path in paths)
+        var collectionId = SelectedCollectionId;
+        foreach (var path in paths.ToList())
         {
             if (MediaFormats.TryGetKind(path, out var kind) && kind == WallpaperKind.Web)
             {
-                var check = AwpPackage.Resolve(path);
+                var check = await Task.Run(() => AwpPackage.Resolve(path));
                 if (!check.Ok)
                 {
                     skipped++;
@@ -537,11 +596,10 @@ public sealed partial class MainWindow : Window, IDisposable
             }
             else if (isNew)
             {
-                added++;
                 AddCard(item);
-                if (SelectedCollectionId is { } colId)
+                if (collectionId is not null)
                 {
-                    _library.AddToCollection(colId, item.Id);
+                    _library.AddToCollection(collectionId, item.Id);
                 }
             }
         }
@@ -554,8 +612,8 @@ public sealed partial class MainWindow : Window, IDisposable
         else if (skipped > 0)
         {
             ShowNotice(skipped == 1
-                ? "Un archivo no es compatible. Se aceptan imágenes, vídeos y fondos web (.awp/.html)."
-                : $"{skipped} archivos no son compatibles. Se aceptan imágenes, vídeos y fondos web (.awp/.html).");
+                ? $"Un archivo no es compatible. {SupportedText}"
+                : $"{skipped} archivos no son compatibles. {SupportedText}");
         }
     }
 
@@ -571,7 +629,7 @@ public sealed partial class MainWindow : Window, IDisposable
             }
 
             var files = await picker.PickMultipleFilesAsync();
-            AddFiles(files.Select(f => f.Path).Where(p => !string.IsNullOrEmpty(p)));
+            await AddFilesAsync(files.Select(f => f.Path).Where(p => !string.IsNullOrEmpty(p)));
         }
         catch (COMException ex)
         {
@@ -606,7 +664,8 @@ public sealed partial class MainWindow : Window, IDisposable
                 if (item is StorageFolder folder)
                 {
                     var options = new EnumerationOptions { IgnoreInaccessible = true, RecurseSubdirectories = true };
-                    paths.AddRange(Directory.EnumerateFiles(folder.Path, "*", options).Where(p => MediaFormats.TryGetKind(p, out _)));
+                    paths.AddRange(await Task.Run(() =>
+                        Directory.EnumerateFiles(folder.Path, "*", options).Where(p => MediaFormats.TryGetKind(p, out _)).ToList()));
                 }
                 else if (!string.IsNullOrEmpty(item.Path))
                 {
@@ -614,7 +673,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 }
             }
 
-            AddFiles(paths);
+            await AddFilesAsync(paths);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or COMException)
         {
@@ -672,9 +731,20 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
-        _library.DeleteCollection(id);
-        RefreshCollectionFilter(selectedCollectionId: null);
-        RefreshView();
+        var name = (CollectionBox.SelectedItem as Choice<string?>)?.Label;
+        ShowModal(
+            title: "¿Eliminar colección?",
+            message: $"Se eliminará «{name}». Los fondos siguen en la biblioteca.",
+            iconGlyph: "\uE74D",
+            primaryText: "Eliminar",
+            secondaryText: "Cancelar",
+            onPrimary: () =>
+            {
+                CloseModal();
+                _library.DeleteCollection(id);
+                RefreshCollectionFilter(selectedCollectionId: null);
+                RefreshView();
+            });
     }
 
     private async Task<WallpaperGroup?> PromptNewCollectionAsync()
@@ -690,7 +760,7 @@ public sealed partial class MainWindow : Window, IDisposable
             XamlRoot = Content.XamlRoot,
         };
 
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+        if (await ShowDialogAsync(dialog) != ContentDialogResult.Primary)
         {
             return null;
         }
@@ -726,7 +796,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 return;
             }
 
-            if (!_state.ApprovedWebWallpapers.Contains(item.Path))
+            if (!_state.IsWebApproved(item.Path, resolved.Package.ContentHash))
             {
                 var approved = await PromptWebApprovalAsync(resolved.Package);
                 if (!approved)
@@ -734,7 +804,7 @@ public sealed partial class MainWindow : Window, IDisposable
                     return;
                 }
 
-                _state.ApprovedWebWallpapers.Add(item.Path);
+                _state.ApproveWeb(item.Path, resolved.Package.ContentHash);
             }
         }
 
@@ -762,7 +832,27 @@ public sealed partial class MainWindow : Window, IDisposable
             DefaultButton = ContentDialogButton.Close,
             XamlRoot = Content.XamlRoot,
         };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+        return await ShowDialogAsync(dialog) == ContentDialogResult.Primary;
+    }
+
+    /// <summary>WinUI lanza una excepción si se abren dos diálogos a la vez.</summary>
+    private async Task<ContentDialogResult> ShowDialogAsync(ContentDialog dialog)
+    {
+        if (_dialogOpen)
+        {
+            return ContentDialogResult.None;
+        }
+
+        _dialogOpen = true;
+        try
+        {
+            StopHoverPreview();
+            return await dialog.ShowAsync();
+        }
+        finally
+        {
+            _dialogOpen = false;
+        }
     }
 
     private void OnClearClick(object sender, RoutedEventArgs e)
@@ -893,7 +983,7 @@ public sealed partial class MainWindow : Window, IDisposable
             });
     }
 
-    private void OnAddBuiltInShadersClick(object sender, RoutedEventArgs e)
+    private async void OnAddBuiltInShadersClick(object sender, RoutedEventArgs e)
     {
         var shadersDir = Path.Combine(AppContext.BaseDirectory, "catalog", "shaders");
         if (!Directory.Exists(shadersDir))
@@ -909,17 +999,34 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
-        AddFiles(files);
         _showingDiscover = false;
         _showingSettings = false;
-        _activeFilter = "all";
+        _activeFilter = "shaders";
+        await AddFilesAsync(files);
         UpdateNavVisuals();
         RefreshView();
     }
 
+    private static string DownloadsFolder()
+    {
+        // La carpeta real de Descargas, aunque el usuario la haya movido.
+        var id = new Guid("374DE290-123F-4565-9164-39C4925E467B");
+        if (SHGetKnownFolderPath(in id, 0, 0, out var pointer) == 0)
+        {
+            var path = Marshal.PtrToStringUni(pointer);
+            Marshal.FreeCoTaskMem(pointer);
+            if (!string.IsNullOrEmpty(path))
+            {
+                return path;
+            }
+        }
+
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+    }
+
     private void StartDownloadsWatcher()
     {
-        var downloadsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        var downloadsDir = DownloadsFolder();
         if (!Directory.Exists(downloadsDir))
         {
             return;
@@ -933,8 +1040,8 @@ public sealed partial class MainWindow : Window, IDisposable
                 IncludeSubdirectories = false,
                 EnableRaisingEvents = true,
             };
-            _downloadsWatcher.Created += (_, ev) => OnDownloadFileEvent(ev.FullPath);
-            _downloadsWatcher.Renamed += (_, ev) => OnDownloadFileEvent(ev.FullPath);
+            _downloadsWatcher.Created += (_, ev) => _ = OnDownloadFileAsync(ev.FullPath);
+            _downloadsWatcher.Renamed += (_, ev) => _ = OnDownloadFileAsync(ev.FullPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -942,22 +1049,52 @@ public sealed partial class MainWindow : Window, IDisposable
         }
     }
 
-    private void OnDownloadFileEvent(string path)
+    /// <summary>Espera a que el navegador termine de escribir antes de avisar.</summary>
+    private async Task OnDownloadFileAsync(string path)
     {
-        if (string.IsNullOrWhiteSpace(path) || !MediaFormats.TryGetKind(path, out var kind))
+        if (!MediaFormats.TryGetKind(path, out _))
         {
             return;
         }
 
-        // Solo sugerimos fondos animados/web/shaders o imágenes nuevas; ignoramos archivos temporales del navegador.
-        if (kind == WallpaperKind.Image && !MediaFormats.MayBeAnimated(path))
+        var previous = -1L;
+        for (var i = 0; i < 900; i++)
+        {
+            await Task.Delay(1000).ConfigureAwait(false);
+            try
+            {
+                if (!File.Exists(path))
+                {
+                    return;
+                }
+
+                // Sin permitir escritura: falla mientras otro programa siga escribiendo.
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (stream.Length == previous && stream.Length > 0)
+                {
+                    break;
+                }
+
+                previous = stream.Length;
+            }
+            catch (IOException)
+            {
+                previous = -1;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return;
+            }
+        }
+
+        if (!DownloadFilter.IsCandidate(path, previous))
         {
             return;
         }
 
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_library.Items.Any(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase)))
+            if (_library.Items.Any(i => SamePath(i.Path, path)))
             {
                 return;
             }
@@ -968,7 +1105,7 @@ public sealed partial class MainWindow : Window, IDisposable
         });
     }
 
-    private void OnImportDetectedDownloadClick(object sender, RoutedEventArgs e)
+    private async void OnImportDetectedDownloadClick(object sender, RoutedEventArgs e)
     {
         var path = _detectedDownloadPath;
         _detectedDownloadPath = null;
@@ -978,11 +1115,10 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
-        AddFiles([path]);
         _showingDiscover = false;
         _showingSettings = false;
         UpdateNavVisuals();
-        RefreshView();
+        await AddFilesAsync([path]);
     }
 
     private void OnDismissDetectedDownloadClick(object sender, RoutedEventArgs e)
@@ -998,45 +1134,63 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
+        // Solo se guarda el control que cambió: así el sonido no borra los ajustes de cada pantalla.
         _state = _stateStore.Load();
-        _state.Muted = !SoundSwitch.IsOn;
-
-        var pause = (PauseBox.SelectedItem as Choice<PauseMode>)?.Value;
-        var fit = (FitBox.SelectedItem as Choice<FitMode>)?.Value;
-
-        if (SelectedSingleMonitor is { } monitor)
+        var monitor = SelectedSingleMonitor;
+        if (ReferenceEquals(sender, SoundSwitch))
         {
-            if (pause is { } p)
-            {
-                _state.SetMonitorPause(monitor.Id, p == _state.Pause ? null : p);
-            }
-
-            if (fit is { } f)
-            {
-                _state.SetMonitorFit(monitor.Id, f == _state.Fit ? null : f);
-            }
+            _state.Muted = !SoundSwitch.IsOn;
+            VolumeSlider.IsEnabled = SoundSwitch.IsOn;
         }
-        else
+        else if (ReferenceEquals(sender, PauseBox) && PauseBox.SelectedItem is Choice<PauseMode> pause)
         {
-            if (pause is { } p)
+            if (monitor is not null)
             {
-                _state.Pause = p;
+                _state.SetMonitorPause(monitor.Id, pause.Value == _state.Pause ? null : pause.Value);
+            }
+            else
+            {
+                _state.Pause = pause.Value;
                 foreach (var m in _monitors)
                 {
                     _state.SetMonitorPause(m.Id, null);
                 }
             }
-
-            if (fit is { } f)
+        }
+        else if (ReferenceEquals(sender, FitBox) && FitBox.SelectedItem is Choice<FitMode> fit)
+        {
+            if (monitor is not null)
             {
-                _state.Fit = f;
+                _state.SetMonitorFit(monitor.Id, fit.Value == _state.Fit ? null : fit.Value);
+            }
+            else
+            {
+                _state.Fit = fit.Value;
                 foreach (var m in _monitors)
                 {
                     _state.SetMonitorFit(m.Id, null);
                 }
             }
         }
+        else
+        {
+            return;
+        }
 
+        SaveStateAndNotifyEngine();
+    }
+
+    private void OnSlideshowChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingOptions)
+        {
+            return;
+        }
+
+        _state = _stateStore.Load();
+        _state.SlideshowMinutes = (SlideshowIntervalBox.SelectedItem as Choice<int>)?.Value ?? 0;
+        _state.SlideshowSource = (SlideshowSourceBox.SelectedItem as Choice<string>)?.Value ?? Slideshow.All;
+        _state.SlideshowShuffle = SlideshowShuffleSwitch.IsOn;
         SaveStateAndNotifyEngine();
     }
 
@@ -1064,11 +1218,16 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnOptionSelected(object sender, SelectionChangedEventArgs e) => OnOptionToggled(sender, e);
 
+    private void OnSlideshowSelected(object sender, SelectionChangedEventArgs e) => OnSlideshowChanged(sender, e);
+
     private void SaveStateAndNotifyEngine()
     {
         _stateStore.Save(_state);
+        _stateStamp = StateFileStamp();
         _ = IpcClient.SendAsync(new IpcRequest(IpcCommands.Reload));
     }
+
+    private static DateTime StateFileStamp() => File.GetLastWriteTimeUtc(AppPaths.StateFile);
 
     // ---- start with Windows ---------------------------------------------------------------
 
@@ -1076,7 +1235,8 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         try
         {
-            if (Environment.ProcessPath is { } exe && Autostart.Default.RepairPath(exe))
+            // Una instancia de prueba (AETHERWALL_HOME) nunca toca la entrada de inicio real.
+            if (AppPaths.InstanceSuffix.Length == 0 && Environment.ProcessPath is { } exe && Autostart.Default.RepairPath(exe))
             {
                 Log.Info("Autostart entry pointed to an old location; updated");
             }
@@ -1213,7 +1373,7 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         if (_menuItem is { } item && File.Exists(item.Path))
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{item.Path}\"") { UseShellExecute = false })?.Dispose();
+            OpenExplorer($"/select,\"{item.Path}\"");
         }
     }
 
@@ -1279,6 +1439,7 @@ public sealed partial class MainWindow : Window, IDisposable
             RailLabelImages,
             RailLabelVideos,
             RailLabelWeb,
+            RailLabelShaders,
             RailLabelDiscover,
             RailLabelSettings,
             RailStatusLabel,
@@ -1455,6 +1616,7 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         _manualPaused = !_manualPaused;
         UpdateQuickPauseVisual();
+        EnsureEngine();
         await IpcClient.SendAsync(new IpcRequest(IpcCommands.SetPaused, Paused: _manualPaused));
     }
 
@@ -1475,7 +1637,7 @@ public sealed partial class MainWindow : Window, IDisposable
         var mutedFg = (Brush)Application.Current.Resources["StudioMutedBrush"];
         var transparent = new SolidColorBrush(Colors.Transparent);
 
-        Button[] filterButtons = [NavAllButton, NavFavoritesButton, NavImagesButton, NavVideosButton, NavWebButton];
+        Button[] filterButtons = [NavAllButton, NavFavoritesButton, NavImagesButton, NavVideosButton, NavWebButton, NavShadersButton];
         foreach (var btn in filterButtons)
         {
             var selected = !_showingSettings && !_showingDiscover && string.Equals(btn.Tag as string, _activeFilter, StringComparison.Ordinal);
@@ -1494,6 +1656,7 @@ public sealed partial class MainWindow : Window, IDisposable
             "images" => "Imágenes",
             "videos" => "Vídeos",
             "web" => "Web",
+            "shaders" => "Shaders",
             _ => "Biblioteca",
         };
     }
@@ -1551,9 +1714,7 @@ public sealed partial class MainWindow : Window, IDisposable
         var animatedSource = hasUrl && (remote.Kind == WallpaperKind.Video || isAnimImg)
             ? remote.DownloadUrl
             : null;
-        var highResImg = hasUrl && remote.Kind == WallpaperKind.Image
-            ? remote.DownloadUrl
-            : null;
+        var highResImg = isAnimImg ? remote.DownloadUrl : remote.ThumbnailUrl;
 
         ScheduleHoverPreview(new HoverPreviewRequest(
             card.Title,
@@ -1908,7 +2069,7 @@ public sealed partial class MainWindow : Window, IDisposable
         else
         {
             DiscoverFilterBox.SelectedIndex = 0; // Todo
-            DiscoverSearchBox.Text = (sender as Button)?.Content?.ToString() ?? cat;
+            DiscoverSearchBox.Text = string.Empty; // el chip ya indica la categoría
         }
         _syncingDiscoverFilters = false;
 
@@ -1933,12 +2094,13 @@ public sealed partial class MainWindow : Window, IDisposable
         }
     }
 
-    private async Task RunDiscoverSearchAsync(string? overrideTerm = null)
+    private async Task RunDiscoverSearchAsync(string? overrideTerm = null, bool loadMore = false)
     {
-        var text = (overrideTerm ?? DiscoverSearchBox.Text).Trim();
-        if (text.Length == 0)
+        if (!loadMore)
         {
-            text = "popular";
+            var text = (overrideTerm ?? DiscoverSearchBox.Text).Trim();
+            _discoverTerm = text.Length == 0 ? "popular" : text;
+            _discoverPage = 1;
         }
 
         _discoverCts?.Cancel();
@@ -1947,16 +2109,20 @@ public sealed partial class MainWindow : Window, IDisposable
         _discoverCts = cts;
 
         DiscoverSearchButton.IsEnabled = false;
+        DiscoverMoreResultsButton.Visibility = Visibility.Collapsed;
         DiscoverNoResults.Visibility = Visibility.Collapsed;
         DiscoverWarningText.Visibility = Visibility.Collapsed;
         DiscoverLoadingRing.IsActive = true;
         DiscoverLoadingRing.Visibility = Visibility.Visible;
-        _discoverItems.Clear();
-        DiscoverCountText.Text = string.Empty;
+        if (!loadMore)
+        {
+            _discoverItems.Clear();
+            DiscoverCountText.Text = string.Empty;
+        }
 
         var providerId = (DiscoverProviderBox.SelectedItem as Choice<string?>)?.Value;
         var filter = (DiscoverFilterBox.SelectedItem as Choice<ContentMediaFilter>)?.Value ?? ContentMediaFilter.All;
-        var query = new ContentSearchQuery(text, filter, Page: 1, PageSize: 24);
+        var query = new ContentSearchQuery(_discoverTerm, filter, Page: _discoverPage, PageSize: 24);
 
         try
         {
@@ -1966,9 +2132,15 @@ public sealed partial class MainWindow : Window, IDisposable
                 return;
             }
 
+            var added = 0;
             foreach (var remote in items)
             {
-                var card = new RemoteWallpaperItem(remote);
+                if (_discoverItems.Any(c => c.Remote.ProviderId == remote.ProviderId && c.Remote.Id == remote.Id))
+                {
+                    continue;
+                }
+
+                var card = new RemoteWallpaperItem(remote) { LocalPath = _downloader.FindDownloaded(remote) };
                 if (!string.IsNullOrEmpty(remote.ThumbnailUrl))
                 {
                     try
@@ -1985,10 +2157,15 @@ public sealed partial class MainWindow : Window, IDisposable
                 }
 
                 _discoverItems.Add(card);
+                added++;
             }
 
-            DiscoverCountText.Text = items.Count == 1 ? "1 fondo" : $"{items.Count} fondos";
-            DiscoverNoResults.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            var count = _discoverItems.Count;
+            DiscoverCountText.Text = count == 1 ? "1 fondo" : $"{count} fondos";
+            DiscoverNoResults.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            DiscoverMoreResultsButton.Visibility = added > 0 && providerId != "workshop" && filter != ContentMediaFilter.Animated
+                ? Visibility.Visible
+                : Visibility.Collapsed;
 
             if (warnings.Count > 0)
             {
@@ -1996,8 +2173,14 @@ public sealed partial class MainWindow : Window, IDisposable
                 DiscoverWarningText.Visibility = Visibility.Visible;
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or OperationCanceledException)
+        {
+            Log.Warn($"La búsqueda falló: {ex.Message}");
+            DiscoverWarningText.Text = "No se pudo completar la búsqueda. Revisa tu conexión e inténtalo de nuevo.";
+            DiscoverWarningText.Visibility = Visibility.Visible;
         }
         finally
         {
@@ -2008,6 +2191,12 @@ public sealed partial class MainWindow : Window, IDisposable
                 DiscoverSearchButton.IsEnabled = true;
             }
         }
+    }
+
+    private async void OnDiscoverLoadMoreClick(object sender, RoutedEventArgs e)
+    {
+        _discoverPage++;
+        await RunDiscoverSearchAsync(loadMore: true);
     }
 
     private static async Task LoadRemoteVideoThumbnailAsync(RemoteWallpaperItem card, string videoUrl)
@@ -2036,6 +2225,13 @@ public sealed partial class MainWindow : Window, IDisposable
         if (card.IsDownloaded && card.LocalPath is { } localPath)
         {
             var existing = _all.FirstOrDefault(i => SamePath(i.Path, localPath));
+            if (existing is null && File.Exists(localPath))
+            {
+                // Se quitó de la biblioteca: se vuelve a añadir en vez de no hacer nada.
+                await AddFilesAsync([localPath]);
+                existing = _all.FirstOrDefault(i => SamePath(i.Path, localPath));
+            }
+
             if (existing is not null)
             {
                 await ApplyAsync(existing);
@@ -2077,10 +2273,10 @@ public sealed partial class MainWindow : Window, IDisposable
                 RefreshView();
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or UnauthorizedAccessException or OperationCanceledException)
         {
             Log.Error($"Download failed for '{card.Title}'", ex);
             ShowModal(
@@ -2105,7 +2301,8 @@ public sealed partial class MainWindow : Window, IDisposable
             "favorites" => item.IsFavorite,
             "images" => item.Kind == WallpaperKind.Image,
             "videos" => item.Kind == WallpaperKind.Video,
-            "web" => item.Kind is WallpaperKind.Web or WallpaperKind.Shader,
+            "web" => item.Kind == WallpaperKind.Web,
+            "shaders" => item.Kind == WallpaperKind.Shader,
             _ => true,
         };
         if (!inFilter)
@@ -2125,7 +2322,90 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnOpenLogsClick(object sender, RoutedEventArgs e)
     {
         Directory.CreateDirectory(AppPaths.LogsDir);
-        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{AppPaths.LogsDir}\"") { UseShellExecute = false })?.Dispose();
+        OpenExplorer($"\"{AppPaths.LogsDir}\"");
+    }
+
+    private void OpenExplorer(string arguments)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", arguments) { UseShellExecute = false })?.Dispose();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Warn($"No se pudo abrir el Explorador: {ex.Message}");
+            ShowNotice("No se pudo abrir el Explorador de archivos.");
+        }
+    }
+
+    // ---- teclado y tamaño de ventana -----------------------------------------------------
+
+    private void OnGalleryContextRequested(UIElement sender, ContextRequestedEventArgs args)
+    {
+        // Shift+F10 o la tecla de menú: con ratón ya lo atiende RightTapped.
+        if (args.TryGetPosition(sender, out _) || args.OriginalSource is not GridViewItem { Content: WallpaperItem item } container)
+        {
+            return;
+        }
+
+        _menuItem = item;
+        MenuFavoriteItem.Text = item.FavoriteTip;
+        PopulateCollectionsMenu(item);
+        ItemMenu.ShowAt(container);
+        args.Handled = true;
+    }
+
+    private void OnSidebarGotFocus(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is Control { FocusState: FocusState.Keyboard })
+        {
+            AnimateSidebar(expanded: true);
+        }
+    }
+
+    private void OnSidebarLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (SidebarRail.ActualWidth > 64)
+        {
+            AnimateSidebar(expanded: false);
+        }
+    }
+
+    private void OnRootSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        // En ventanas estrechas los controles pasan a una segunda fila para no cortarse.
+        var narrow = e.NewSize.Width < 980;
+        foreach (var controls in new[] { LibraryControls, DiscoverControls })
+        {
+            Grid.SetRow(controls, narrow ? 1 : 0);
+            Grid.SetColumn(controls, narrow ? 0 : 1);
+            controls.Margin = new Thickness(0, narrow ? 10 : 0, 0, 0);
+        }
+
+        var narrowDiscover = e.NewSize.Width < 1300;
+        Grid.SetRow(DiscoverDropdowns, narrowDiscover ? 1 : 0);
+        Grid.SetColumn(DiscoverDropdowns, narrowDiscover ? 0 : 1);
+        DiscoverDropdowns.Margin = new Thickness(0, narrowDiscover ? 8 : 0, 0, 0);
+    }
+
+    /// <summary>La rueda del ratón desplaza las filas horizontales que no caben.</summary>
+    private void OnHorizontalRowWheel(object sender, PointerRoutedEventArgs e)
+    {
+        if (sender is ScrollViewer { ScrollableWidth: > 0 } row)
+        {
+            var delta = e.GetCurrentPoint(row).Properties.MouseWheelDelta;
+            row.ChangeView(row.HorizontalOffset - delta, null, null);
+            e.Handled = true;
+        }
+    }
+
+    private void OnRootKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Escape && ModalOverlay.Visibility == Visibility.Visible)
+        {
+            CloseModal();
+            e.Handled = true;
+        }
     }
 
     // ---- updates (Velopack + GitHub Releases) ---------------------------------------------
@@ -2250,7 +2530,9 @@ public sealed partial class MainWindow : Window, IDisposable
                 });
             });
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TimeoutException)
+#pragma warning disable CA1031 // Cualquier fallo al actualizar debe verse, no cerrar la app.
+        catch (Exception ex)
+#pragma warning restore CA1031
         {
             Log.Error("Failed to download or apply update", ex);
             UpdateStatusText.Text = "No se pudo descargar la actualización.";
@@ -2310,6 +2592,9 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _modalStoryboard = sb;
         sb.Begin();
+
+        DispatcherQueue.TryEnqueue(() =>
+            (ModalPrimaryButton.Visibility == Visibility.Visible ? ModalPrimaryButton : ModalSecondaryButton).Focus(FocusState.Programmatic));
     }
 
     private void CloseModal()
@@ -2412,6 +2697,12 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
+        // Minimizada no hay nada que refrescar.
+        if (AppWindow.Presenter is OverlappedPresenter { State: OverlappedPresenterState.Minimized })
+        {
+            return;
+        }
+
         _refreshingStatus = true;
         try
         {
@@ -2420,9 +2711,24 @@ public sealed partial class MainWindow : Window, IDisposable
             var running = EngineHost.IsRunning();
             IpcResponse? ipc = running ? await IpcClient.SendAsync(new IpcRequest(IpcCommands.Status)) : null;
 
-            var dotBrush = new SolidColorBrush(running ? ColorHelper.FromArgb(255, 74, 222, 128) : ColorHelper.FromArgb(255, 93, 96, 104));
-            RailStatusDot.Fill = dotBrush;
+            RailStatusDot.Fill = running ? _runningBrush : _idleBrush;
             RailStatusLabel.Text = running ? "Activo" : "Inactivo";
+
+            // La bandeja puede pausar y la rotación cambia el fondo: la ventana debe reflejarlo.
+            if (ipc is not null && ipc.Paused != _manualPaused)
+            {
+                _manualPaused = ipc.Paused;
+                UpdateQuickPauseVisual();
+            }
+
+            var stamp = StateFileStamp();
+            if (stamp != _stateStamp)
+            {
+                _stateStamp = stamp;
+                _state = _stateStore.Load();
+                SyncOptionsFromState();
+                RefreshView();
+            }
 
             var sourceProblems = ipc?.Problems ?? _statusStore.Load().Problems;
             var problems = sourceProblems.Where(p => _state.Assignments.Values.Any(a => SamePath(a, p.File))).ToList();
@@ -2459,4 +2765,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool DestroyIcon(nint icon);
+
+    [DllImport("shell32.dll")]
+    private static extern int SHGetKnownFolderPath(in Guid folder, uint flags, nint token, out nint path);
 }

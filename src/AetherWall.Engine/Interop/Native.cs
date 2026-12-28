@@ -361,6 +361,11 @@ internal static unsafe class Native
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern nint LoadImageW(nint instance, string name, uint type, int cx, int cy, uint fuLoad);
 
+    [DllImport("user32.dll")]
+    public static extern int GetSystemMetrics(int index);
+
+    public const int SM_CXSMICON = 49, SM_CYSMICON = 50;
+
     public const uint IMAGE_ICON = 1;
     public const uint LR_LOADFROMFILE = 0x00000010;
 

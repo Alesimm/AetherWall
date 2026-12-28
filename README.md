@@ -6,10 +6,10 @@
 
 **Fondos de pantalla animados para Windows 11: ligeros, seguros y 100 % gratis.**
 
-Imágenes · GIF y WebP animados · Vídeos · Fondos web aislados · Varios monitores
+Imágenes · GIF y WebP animados · Vídeos · Shaders · Fondos web aislados · Varios monitores
 
 <p>
-  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión (v1.1.1)</strong></a>
+  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión (v1.2.0)</strong></a>
   ·
   <a href="SECURITY.md">Seguridad</a>
   ·
@@ -43,17 +43,18 @@ AetherWall muestra imágenes, GIF, WebP animados, vídeos o escenas web **detrá
 
 ## Guía rápida de uso
 
-- **Añadir fondos:** pulsa el botón para añadir archivos o arrastra imágenes, GIF, WebP, vídeos o paquetes web (`.awp` / `.html`) directamente a la ventana.
+- **Añadir fondos:** pulsa el botón para añadir archivos o arrastra imágenes, GIF, WebP, vídeos o shaders (`.hlsl`) o paquetes web (`.awp` / `.html`) directamente a la ventana.
 - **Vista previa:** deja el ratón sobre cualquier tarjeta medio segundo (`550 ms`) para ver un panel ampliado con reproducción real en bucle.
 - **Varios monitores:** puedes aplicar el mismo fondo en todas las pantallas o elegir uno y un modo de ajuste distinto (*Rellenar*, *Ajustar*, *Estirar* o *Centrar*) para cada monitor.
 - **Descubrir:** explora el catálogo gratuito incluido (fondos animados MIT y Wallhaven SFW) y descárgalos sin salir de la app.
-- **Pausa y bandeja:** cerrar la ventana no quita tus fondos; el motor queda en la bandeja del sistema con acceso rápido para abrir la app, pausar o salir.
+- **Pausa y bandeja:** cerrar la ventana no quita tus fondos; el motor queda en la bandeja del sistema con acceso rápido para abrir la app, pausar, pasar al siguiente fondo, silenciar o salir.
+- **Rotación automática:** en *Configuración* puedes cambiar de fondo cada cierto tiempo (toda la biblioteca, favoritos o una colección), en orden o al azar.
 - **Perfiles de energía:** elige entre *Eco*, *Equilibrado* y *Alto rendimiento* según cuánto quieras priorizar el ahorro.
 - **Fondos web:** antes de ejecutar cualquier `.html` o `.awp` por primera vez, la app te pide confirmación explícita.
 
 ---
 
-## Qué incluye (`v1.1.1`)
+## Qué incluye (`v1.2.0`)
 
 | Área | Estado | Detalle |
 |---|---|---|
@@ -69,7 +70,7 @@ AetherWall muestra imágenes, GIF, WebP animados, vídeos o escenas web **detrá
 | Audio | ✅ | Control de silencio y volumen (`0–100 %`, por defecto `35 %`) para vídeos en Media Foundation y `libmpv` |
 | Motor nativo | ✅ | `AetherWallEngine.exe` separado (NativeAOT, ~6 MB) + animación de bienvenida |
 | Barra de tareas | ✅ | Enlace seguro en *Configuración* a **TranslucentTB** oficial (Microsoft Store), sin inyección ni hooks |
-| Shaders HLSL | ✅ | Shaders `.hlsl` nativos en Direct3D 11 con interacción del ratón (*Aurora Waves* y *Obsidian Flow* incluidos) |
+| Shaders HLSL | ✅ | Shaders `.hlsl` nativos en Direct3D 11 con interacción del ratón (*Aurora Waves*, *Obsidian Flow*, *Coral Ripples*, *Starfield* y *Neon Grid* incluidos) |
 | Descargas | ✅ | Detección discreta de fondos nuevos en *Descargas* para importarlos con un clic |
 | Plugins | 🔜 | Extensiones declarativas de contenido (paquetes `.awp` y shaders `.hlsl`, sin DLLs arbitrarias) |
 

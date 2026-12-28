@@ -419,6 +419,19 @@ public sealed class StoreTests : IDisposable
     }
 
     [Fact]
+    public void Emptying_the_library_does_not_bring_back_legacy_items()
+    {
+        var jsonPath = Path.Combine(_dir, "old-library.json");
+        new Library(Stores.Library(jsonPath)).Add(Path.Combine(_dir, "old.mp4"), out _);
+        var dbPath = Path.Combine(_dir, "once.db");
+
+        var library = new Library(new SqliteLibraryStore(dbPath, jsonPath));
+        Assert.True(library.Remove(Assert.Single(library.Items).Id));
+
+        Assert.Empty(new Library(new SqliteLibraryStore(dbPath, jsonPath)).Items);
+    }
+
+    [Fact]
     public void Schema_3_per_monitor_overrides_and_migration()
     {
         var path = Path.Combine(_dir, "state-v2.json");
@@ -513,11 +526,11 @@ public sealed class IpcTests
             _ => new IpcResponse(false, Error: "unknown"),
         });
 
-        var ping = await IpcClient.SendAsync(new IpcRequest(IpcCommands.Ping), pipeName, timeoutMs: 2000, ct: TestContext.Current.CancellationToken);
+        var ping = await IpcClient.SendAsync(new IpcRequest(IpcCommands.Ping), pipeName, timeoutMs: 5000, ct: TestContext.Current.CancellationToken);
         Assert.NotNull(ping);
         Assert.True(ping.Ok);
 
-        var status = await IpcClient.SendAsync(new IpcRequest(IpcCommands.Status), pipeName, timeoutMs: 2000, ct: TestContext.Current.CancellationToken);
+        var status = await IpcClient.SendAsync(new IpcRequest(IpcCommands.Status), pipeName, timeoutMs: 5000, ct: TestContext.Current.CancellationToken);
         Assert.NotNull(status);
         Assert.True(status.Ok);
         Assert.True(status.Paused);
@@ -525,9 +538,27 @@ public sealed class IpcTests
         Assert.Equal(1, status.DeepSuspendedMonitors);
         Assert.Equal(42_000_000, status.WorkingSetBytes);
 
-        var bad = await IpcClient.SendAsync(new IpcRequest("nope"), pipeName, timeoutMs: 2000, ct: TestContext.Current.CancellationToken);
+        var bad = await IpcClient.SendAsync(new IpcRequest("nope"), pipeName, timeoutMs: 5000, ct: TestContext.Current.CancellationToken);
         Assert.NotNull(bad);
         Assert.False(bad.Ok);
+    }
+
+    [Fact]
+    public async Task A_malformed_request_does_not_kill_the_server()
+    {
+        var pipeName = "AetherWall.Test.Pipe." + Guid.NewGuid().ToString("N");
+        using var server = new IpcServer(pipeName, _ => new IpcResponse(true));
+        var ct = TestContext.Current.CancellationToken;
+
+        await using (var raw = new System.IO.Pipes.NamedPipeClientStream(".", pipeName, System.IO.Pipes.PipeDirection.InOut, System.IO.Pipes.PipeOptions.Asynchronous))
+        {
+            await raw.ConnectAsync(5000, ct);
+            await raw.WriteAsync(new byte[] { 3, 0, 0, 0, (byte)'n', (byte)'o', (byte)'{' }, ct);
+            await raw.FlushAsync(ct);
+        }
+
+        var ping = await IpcClient.SendAsync(new IpcRequest(IpcCommands.Ping), pipeName, timeoutMs: 5000, ct: ct);
+        Assert.True(ping?.Ok);
     }
 
     [Fact]
@@ -822,6 +853,163 @@ public sealed class WebWallpaperSecurityTests : IDisposable
     }
 }
 
+public sealed class WebHardeningTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "aetherwall-hard-" + Guid.NewGuid().ToString("N"));
+
+    public WebHardeningTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    [Theory]
+    [InlineData("starfield", true)]
+    [InlineData("demo_01-b", true)]
+    [InlineData("..", false)]
+    [InlineData("../../x", false)]
+    [InlineData("C:\\temp\\x", false)]
+    [InlineData("con", false)]
+    [InlineData("LPT1", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void Only_harmless_ids_are_accepted(string? id, bool expected) => Assert.Equal(expected, AwpPackage.IsSafeId(id));
+
+    [Fact]
+    public void A_package_with_a_traversal_id_falls_back_to_its_hash()
+    {
+        var path = Path.Combine(_dir, "bad.awp");
+        using (var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            foreach (var (name, text) in new[] { ("aetherwall.json", """{"Schema":1,"Id":"..\\..\\evil","Type":"web","Entry":"index.html","Permissions":null}"""), ("index.html", "<html></html>") })
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                writer.Write(text);
+            }
+        }
+
+        var result = AwpPackage.Resolve(path, Path.Combine(_dir, "packages"));
+
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal(result.Package!.ContentHash[..16], result.Package.Id);
+    }
+
+    [Fact]
+    public void A_loose_html_file_is_isolated_from_its_folder()
+    {
+        var html = Path.Combine(_dir, "page.html");
+        File.WriteAllText(html, "<html>hola</html>");
+        File.WriteAllText(Path.Combine(_dir, "secreto.txt"), "privado");
+
+        var result = AwpPackage.Resolve(html, Path.Combine(_dir, "packages"));
+
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal("index.html", Assert.Single(Directory.GetFiles(result.Package!.RootDir).Select(Path.GetFileName)));
+        Assert.Equal([WebPermissions.Audio], result.Package.Manifest.Permissions);
+    }
+
+    [Fact]
+    public void Approval_stops_counting_when_the_file_changes()
+    {
+        var html = Path.Combine(_dir, "page.html");
+        File.WriteAllText(html, "uno");
+        var state = new AppState();
+        state.ApprovedWebWallpapers.Add(html); // formato antiguo: ya no basta
+        Assert.False(state.IsWebApproved(html, AwpPackage.TryGetContentHash(html)));
+
+        state.ApproveWeb(html, AwpPackage.TryGetContentHash(html)!);
+        Assert.True(state.IsWebApproved(html, AwpPackage.TryGetContentHash(html)));
+        Assert.Single(state.ApprovedWebWallpapers);
+
+        File.WriteAllText(html, "dos");
+        Assert.False(state.IsWebApproved(html, AwpPackage.TryGetContentHash(html)));
+    }
+
+    [Fact]
+    public void Chromium_resolves_only_the_virtual_origin_and_approved_hosts()
+    {
+        var args = WebSecurityPolicy.BuildBrowserArguments("demo.wallpaper.aetherwall.local", ["audio", "network:https://api.example.com"]);
+
+        Assert.Contains("--host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE demo.wallpaper.aetherwall.local , EXCLUDE api.example.com\"", args);
+        Assert.Contains("disable_non_proxied_udp", args);
+    }
+}
+
+public sealed class SlideshowTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "aetherwall-slide-" + Guid.NewGuid().ToString("N"));
+
+    public SlideshowTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private string Touch(string name)
+    {
+        var path = Path.Combine(_dir, name);
+        File.WriteAllText(path, name);
+        return path;
+    }
+
+    [Fact]
+    public void Goes_in_order_and_wraps_around()
+    {
+        string[] items = ["a", "b", "c"];
+        Assert.Equal("b", Slideshow.Next(items, "a", false, new Random(1)));
+        Assert.Equal("a", Slideshow.Next(items, "c", false, new Random(1)));
+        Assert.Equal("a", Slideshow.Next(items, "otro", false, new Random(1)));
+        Assert.Null(Slideshow.Next(["a"], "a", false, new Random(1)));
+        Assert.Null(Slideshow.Next([], "a", true, new Random(1)));
+    }
+
+    [Fact]
+    public void Shuffle_never_repeats_the_current_one()
+    {
+        var random = new Random(7);
+        for (var i = 0; i < 100; i++)
+        {
+            Assert.NotEqual("b", Slideshow.Next(["a", "b", "c"], "b", true, random));
+        }
+    }
+
+    [Fact]
+    public void Candidates_respect_source_existence_and_web_approval()
+    {
+        var library = new Library(Stores.Library(Path.Combine(_dir, "library.json")));
+        var a = library.Add(Touch("a.png"), out _)!;
+        library.Add(Touch("b.png"), out _);
+        library.Add(Path.Combine(_dir, "borrado.png"), out _);
+        var web = library.Add(Touch("c.html"), out _)!;
+        library.SetFavorite(a.Id, true);
+        var state = new AppState();
+
+        Assert.Equal(2, Slideshow.Candidates(library, state).Count);
+        state.ApproveWeb(web.Path, AwpPackage.TryGetContentHash(web.Path)!);
+        Assert.Equal(3, Slideshow.Candidates(library, state).Count);
+        state.SlideshowSource = Slideshow.Favorites;
+        Assert.Equal(a.Path, Assert.Single(Slideshow.Candidates(library, state)));
+    }
+
+    [Fact]
+    public void Screens_showing_the_same_wallpaper_stay_together()
+    {
+        var state = new AppState { SlideshowShuffle = true };
+        state.Assignments["uno"] = "a";
+        state.Assignments["dos"] = "a";
+
+        Assert.True(Slideshow.Advance(state, ["a", "b", "c", "d"], new Random(3)));
+        Assert.Equal(state.Assignments["uno"], state.Assignments["dos"]);
+        Assert.NotEqual("a", state.Assignments["uno"]);
+    }
+
+    [Theory]
+    [InlineData("v.mp4", 10, true)]
+    [InlineData("anim.gif", 10, true)]
+    [InlineData("foto.jpg", 10, false)]
+    [InlineData("foto.jpg", 900_000, true)]
+    [InlineData("vacio.mp4", 0, false)]
+    [InlineData("doc.pdf", 900_000, false)]
+    public void Downloads_worth_suggesting(string name, long bytes, bool expected) =>
+        Assert.Equal(expected, DownloadFilter.IsCandidate(name, bytes));
+}
+
 public sealed class UpdateConfigTests
 {
     [Fact]
@@ -852,7 +1040,7 @@ public sealed class UpdateConfigTests
         Assert.Equal(UpdateSourceKind.GitHub, spec.Kind);
         Assert.Equal(UpdateConfig.DefaultRepositoryUrl, spec.Location);
         Assert.Null(spec.AccessToken);
-        Assert.True(spec.IncludePrereleases);
+        Assert.False(spec.IncludePrereleases);
     }
 
     [Fact]

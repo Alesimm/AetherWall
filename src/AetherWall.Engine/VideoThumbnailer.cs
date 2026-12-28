@@ -72,7 +72,7 @@ public static class VideoThumbnailer
             }
 
             Directory.CreateDirectory(dir);
-            var temp = cachePath + "." + Environment.ProcessId + ".tmp";
+            var temp = cachePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 WriteRgbPngFromBgra(temp, captured, width, height);

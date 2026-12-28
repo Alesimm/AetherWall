@@ -5,7 +5,7 @@ using Windows.UI.Composition;
 namespace AetherWall.Engine;
 
 /// <summary>What a wallpaper window needs to know about the wallpaper it shows.</summary>
-internal sealed record WallpaperRequest(MonitorInfo Monitor, string Path, WallpaperKind Kind, FitMode Fit, long GifCacheBudgetBytes, bool WebApproved = false, int ShaderTargetFps = 60);
+internal sealed record WallpaperRequest(MonitorInfo Monitor, string Path, WallpaperKind Kind, FitMode Fit, long GifCacheBudgetBytes, bool WebApproved = false, int ShaderTargetFps = 60, string? ContentHash = null);
 
 /// <summary>One borderless window per monitor, living behind the desktop icons.</summary>
 internal sealed class WallpaperWindow : IDisposable
@@ -32,7 +32,7 @@ internal sealed class WallpaperWindow : IDisposable
         _renderer = request.Kind switch
         {
             WallpaperKind.Video => new VideoRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, muted, volume, request.Fit, ReportProblem),
-            WallpaperKind.Web => new WebRenderer(request, muted, ReportProblem),
+            WallpaperKind.Web => new WebRenderer(Hwnd, request, muted, ReportProblem),
             WallpaperKind.Shader => new ShaderRenderer(Hwnd, request.Path, b, request.ShaderTargetFps, ReportProblem),
             _ => new ImageRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, request.Fit, ReportProblem,
                 request.GifCacheBudgetBytes),
@@ -43,7 +43,9 @@ internal sealed class WallpaperWindow : IDisposable
 
     public nint Hwnd { get; }
 
-    public WallpaperRequest Request { get; }
+    public WallpaperRequest Request { get; private set; }
+
+    public void UpdateMonitor(MonitorInfo monitor) => Request = Request with { Monitor = monitor };
 
     /// <summary>Why this wallpaper is not showing, in words for the user; null when all is well.</summary>
     public string? Problem { get; private set; }

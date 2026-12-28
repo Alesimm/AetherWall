@@ -26,8 +26,8 @@
             <SolidColorBrush x:Key="StudioBorderBrush" Color="#24262C" />
             <SolidColorBrush x:Key="StudioInkBrush" Color="#F2F2F0" />
             <SolidColorBrush x:Key="StudioBodyBrush" Color="#D4D6DC" />
-            <SolidColorBrush x:Key="StudioMutedBrush" Color="#888B93" />
-            <SolidColorBrush x:Key="StudioSubtleBrush" Color="#5D6068" />
+            <SolidColorBrush x:Key="StudioMutedBrush" Color="#A3A7B1" />
+            <SolidColorBrush x:Key="StudioSubtleBrush" Color="#878B95" />
             <SolidColorBrush x:Key="StudioAccentBrush" Color="#F07D63" />
             <SolidColorBrush x:Key="StudioAccentTextBrush" Color="#121315" />
             <SolidColorBrush x:Key="StudioAccentSoftBrush" Color="#241714" />

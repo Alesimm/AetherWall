@@ -10,7 +10,12 @@ public partial class App : Application
     public App()
     {
         InitializeComponent();
-        UnhandledException += (_, e) => Log.Error("Unhandled UI exception", e.Exception);
+        UnhandledException += (_, e) =>
+        {
+            // Un fallo en un botón o diálogo se registra y la app sigue abierta.
+            Log.Error("Unhandled UI exception", e.Exception);
+            e.Handled = true;
+        };
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

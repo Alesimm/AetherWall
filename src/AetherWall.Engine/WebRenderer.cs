@@ -11,18 +11,26 @@ namespace AetherWall.Engine;
 /// </summary>
 internal sealed class WebRenderer : IWallpaperRenderer
 {
+    private const nuint HostTimer = 92;
+    private const uint HostPollMs = 500;
+    private const int MaxRestarts = 2;
+
+    private readonly nint _window;
     private readonly WallpaperRequest _request;
     private readonly Action<string?> _reportProblem;
     private readonly string _controlTitle;
     private readonly ResolvedWebWallpaper? _resolved;
     private Process? _process;
+    private nint _control;
+    private int _restarts;
     private bool _muted;
     private bool _paused;
     private bool _deepSuspended;
     private bool _disposed;
 
-    public WebRenderer(WallpaperRequest request, bool muted, Action<string?> reportProblem)
+    public WebRenderer(nint window, WallpaperRequest request, bool muted, Action<string?> reportProblem)
     {
+        _window = window;
         _request = request;
         _muted = muted;
         _reportProblem = reportProblem;
@@ -38,6 +46,12 @@ internal sealed class WebRenderer : IWallpaperRenderer
         if (!result.Ok || result.Package is null)
         {
             _reportProblem(result.Error ?? $"No se puede validar el fondo web «{Path.GetFileName(request.Path)}».");
+            return;
+        }
+
+        if (request.ContentHash is not null && result.Package.ContentHash != request.ContentHash)
+        {
+            _reportProblem($"«{Path.GetFileName(request.Path)}» cambió. Vuelve a aplicarlo para aprobarlo.");
             return;
         }
 
@@ -57,6 +71,7 @@ internal sealed class WebRenderer : IWallpaperRenderer
 
         _paused = paused;
         PostControl(WebHostRunner.PauseMessage, paused ? 1u : 0u);
+        // Si la ventana aún no existe, el temporizador enviará el estado en cuanto aparezca.
     }
 
     public void SetMuted(bool muted)
@@ -94,8 +109,47 @@ internal sealed class WebRenderer : IWallpaperRenderer
         }
     }
 
-    public nint? HandleMessage(nint hwnd, uint message, nuint wParam, nint lParam) =>
-        message == Native.WM_ERASEBKGND ? 1 : null;
+    public nint? HandleMessage(nint hwnd, uint message, nuint wParam, nint lParam)
+    {
+        if (message == Native.WM_TIMER && wParam == HostTimer)
+        {
+            WatchHost();
+            return 0;
+        }
+
+        return message == Native.WM_ERASEBKGND ? 1 : null;
+    }
+
+    /// <summary>Corre en el hilo del motor: entrega el estado al WebHost y vigila que siga vivo.</summary>
+    private void WatchHost()
+    {
+        if (_process is null)
+        {
+            return;
+        }
+
+        if (_process.HasExited)
+        {
+            Log.Warn($"WebHost for '{_resolved!.Id}' exited unexpectedly (code {_process.ExitCode})");
+            ForgetHost();
+            if (_restarts++ < MaxRestarts)
+            {
+                LaunchHost();
+            }
+            else
+            {
+                _reportProblem($"El fondo web «{Path.GetFileName(_request.Path)}» se cerró varias veces y no se pudo recuperar.");
+            }
+
+            return;
+        }
+
+        if (_control == 0 && (_control = WindowFinder.FindByTitle(_controlTitle)) != 0)
+        {
+            PostControl(WebHostRunner.PauseMessage, _paused ? 1u : 0u);
+            PostControl(WebHostRunner.MuteMessage, _muted ? 1u : 0u);
+        }
+    }
 
     public void Dispose()
     {
@@ -123,6 +177,8 @@ internal sealed class WebRenderer : IWallpaperRenderer
         psi.ArgumentList.Add($"{b.Left},{b.Top},{b.Right},{b.Bottom}");
         psi.ArgumentList.Add("--muted");
         psi.ArgumentList.Add(_muted ? "1" : "0");
+        psi.ArgumentList.Add("--paused");
+        psi.ArgumentList.Add(_paused ? "1" : "0");
         psi.ArgumentList.Add("--parent-pid");
         psi.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
         psi.ArgumentList.Add("--control-title");
@@ -137,6 +193,7 @@ internal sealed class WebRenderer : IWallpaperRenderer
         try
         {
             _process = Process.Start(psi);
+            Native.SetTimer(_window, HostTimer, HostPollMs, 0);
             Log.Info($"Spawned WebHost pid={_process?.Id} for '{_resolved.Id}'");
         }
         catch (System.ComponentModel.Win32Exception ex)
@@ -166,17 +223,28 @@ internal sealed class WebRenderer : IWallpaperRenderer
         }
         finally
         {
-            _process.Dispose();
-            _process = null;
+            ForgetHost();
         }
+    }
+
+    private void ForgetHost()
+    {
+        Native.KillTimer(_window, HostTimer);
+        _process?.Dispose();
+        _process = null;
+        _control = 0;
     }
 
     private void PostControl(uint message, nuint wParam)
     {
-        var hwnd = Native.FindWindowW(null, _controlTitle);
-        if (hwnd != 0)
+        if (_control == 0)
         {
-            Native.PostMessageW(hwnd, message, wParam, 0);
+            _control = WindowFinder.FindByTitle(_controlTitle);
+        }
+
+        if (_control != 0)
+        {
+            Native.PostMessageW(_control, message, wParam, 0);
         }
     }
 }

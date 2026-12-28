@@ -42,6 +42,9 @@ internal sealed unsafe class EngineApp
     private string _lastStatus = string.Empty;
     private readonly Dictionary<string, EngineProblem> _missingFiles = new(StringComparer.OrdinalIgnoreCase);
     private IpcResponse _statusSnapshot = new(true);
+    private readonly HashSet<string> _waitingFiles = new(StringComparer.OrdinalIgnoreCase);
+    private TimeSpan _lastPoll, _slideshowElapsed, _lastFileCheck;
+    private bool _desktopVisible;
 
     public void Run()
     {
@@ -206,6 +209,8 @@ internal sealed unsafe class EngineApp
                 else
                 {
                     RefreshPause();
+                    TickSlideshow();
+                    RetryWaitingFiles();
                 }
 
                 return 0;
@@ -261,8 +266,14 @@ internal sealed unsafe class EngineApp
         }
         else if (mouseMessage is Native.WM_RBUTTONUP or Native.WM_CONTEXTMENU)
         {
-            switch (_tray!.ShowMenu(_userPaused))
+            switch (_tray!.ShowMenu(_userPaused, _state.Muted))
             {
+                case TrayCommand.NextWallpaper:
+                    AdvanceSlideshow();
+                    break;
+                case TrayCommand.ToggleMute:
+                    ToggleMute();
+                    break;
                 case TrayCommand.OpenApp:
                     OpenApp();
                     break;
@@ -274,6 +285,74 @@ internal sealed unsafe class EngineApp
                     Native.PostQuitMessage(0);
                     break;
             }
+        }
+    }
+
+    private void ToggleMute()
+    {
+        try
+        {
+            var state = _stateStore.Load();
+            state.Muted = !state.Muted;
+            _stateStore.Save(state); // el vigilante del archivo aplica el cambio
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Cannot change the sound setting", ex);
+        }
+    }
+
+    /// <summary>Cuenta solo el tiempo en que el escritorio se ve: en pausa o bloqueado no avanza.</summary>
+    private void TickSlideshow()
+    {
+        var now = _clock.Elapsed;
+        var delta = now - _lastPoll;
+        _lastPoll = now;
+        if (_state.SlideshowMinutes <= 0 || !_desktopVisible || delta > TimeSpan.FromSeconds(5))
+        {
+            return;
+        }
+
+        _slideshowElapsed += delta;
+        if (_slideshowElapsed >= TimeSpan.FromMinutes(_state.SlideshowMinutes))
+        {
+            AdvanceSlideshow();
+        }
+    }
+
+    private void AdvanceSlideshow()
+    {
+        _slideshowElapsed = TimeSpan.Zero;
+        try
+        {
+            var state = _stateStore.Load();
+            var candidates = Slideshow.Candidates(Library.OpenDefault(), state);
+            if (Slideshow.Advance(state, candidates, Random.Shared))
+            {
+                _stateStore.Save(state);
+                Native.PostMessageW(_hwnd, ReloadMessage, 1, 0);
+            }
+        }
+#pragma warning disable CA1031 // La rotación nunca puede tumbar el motor (biblioteca bloqueada, disco lleno...).
+        catch (Exception ex)
+        {
+            Log.Error("Cannot change to the next wallpaper", ex);
+        }
+#pragma warning restore CA1031
+    }
+
+    /// <summary>Un archivo en un disco que tarda en montarse se muestra en cuanto aparece.</summary>
+    private void RetryWaitingFiles()
+    {
+        if (_waitingFiles.Count == 0 || _clock.Elapsed - _lastFileCheck < TimeSpan.FromSeconds(10))
+        {
+            return;
+        }
+
+        _lastFileCheck = _clock.Elapsed;
+        if (_waitingFiles.Any(File.Exists))
+        {
+            Reconcile();
         }
     }
 
@@ -323,6 +402,7 @@ internal sealed unsafe class EngineApp
         _state = _stateStore.Load();
         _monitors = Monitors.Enumerate();
         _missingFiles.Clear();
+        _waitingFiles.Clear();
         var preset = PerformancePreset.For(_state.Profile);
 
         var wanted = new Dictionary<string, WallpaperRequest>(StringComparer.OrdinalIgnoreCase);
@@ -336,11 +416,13 @@ internal sealed unsafe class EngineApp
             if (File.Exists(path))
             {
                 var fit = _state.GetFit(monitor.Id);
-                var webApproved = kind != WallpaperKind.Web || _state.ApprovedWebWallpapers.Contains(path);
-                wanted[monitor.Id] = new WallpaperRequest(monitor, path, kind, fit, preset.GifCacheBudgetBytes, webApproved, preset.ShaderTargetFps);
+                var hash = kind == WallpaperKind.Web ? AwpPackage.TryGetContentHash(path) : null;
+                var webApproved = kind != WallpaperKind.Web || _state.IsWebApproved(path, hash);
+                wanted[monitor.Id] = new WallpaperRequest(monitor, path, kind, fit, preset.GifCacheBudgetBytes, webApproved, preset.ShaderTargetFps, hash);
             }
             else
             {
+                _waitingFiles.Add(path);
                 _missingFiles[monitor.Id] = new EngineProblem(monitor.ShortName, path,
                     $"No se encuentra «{Path.GetFileName(path)}». ¿Se movió o se borró?");
             }
@@ -353,6 +435,7 @@ internal sealed unsafe class EngineApp
                 || request.Fit != window.Request.Fit
                 || request.GifCacheBudgetBytes != window.Request.GifCacheBudgetBytes
                 || request.WebApproved != window.Request.WebApproved
+                || request.ContentHash != window.Request.ContentHash
                 || request.ShaderTargetFps != window.Request.ShaderTargetFps
                 || request.Monitor.Bounds != window.Request.Monitor.Bounds
                 || !window.IsAlive)
@@ -366,11 +449,13 @@ internal sealed unsafe class EngineApp
         {
             if (_windows.TryGetValue(id, out var existing))
             {
+                existing.UpdateMonitor(request.Monitor); // la barra de tareas pudo cambiar el área de trabajo
                 existing.SetMuted(_state.Muted);
                 existing.SetVolume(_state.Volume);
                 continue;
             }
 
+            _slideshowElapsed = TimeSpan.Zero; // un fondo nuevo empieza su turno completo
             try
             {
                 _windows[id] = new WallpaperWindow(_host, request, _compositor!, _surfaces!, _state.Muted, _state.Volume, WriteStatus);
@@ -385,7 +470,8 @@ internal sealed unsafe class EngineApp
         }
 
         WriteStatus();
-        if (_windows.Count == 0)
+        // Con fondos elegidos el motor se queda, aunque ahora no pueda mostrarlos (monitor desconectado).
+        if (_windows.Count == 0 && _state.Assignments.Count == 0)
         {
             Log.Info("Nothing to show; engine exits");
             Native.PostQuitMessage(0);
@@ -402,29 +488,35 @@ internal sealed unsafe class EngineApp
         var now = _clock.Elapsed;
 
         var needsWindowWatch = !_userPaused && !_locked && !_displayOff && !_suspended
-            && _windows.Values.Any(w => w.IsAnimated && _state.GetPause(w.Request.Monitor.Id) != PauseMode.Never);
+            && _windows.Values.Any(w => (w.IsAnimated || _state.SlideshowMinutes > 0) && _state.GetPause(w.Request.Monitor.Id) != PauseMode.Never);
         IReadOnlyList<RectI> opaque = needsWindowWatch ? WindowWatcher.OpaqueWindows() : [];
 
         var anyDeepSuspendedJustNow = false;
+        var anyVisible = false;
         foreach (var window in _windows.Values)
         {
             var monitor = window.Request.Monitor;
             var pauseMode = _state.GetPause(monitor.Id);
+            var hidden = needsWindowWatch && PausePolicy.IsHidden(monitor.Bounds, monitor.WorkArea, opaque, pauseMode);
+            anyVisible |= !hidden;
             var shouldPause = PausePolicy.ShouldPause(new PauseInputs(
                 UserPaused: _userPaused,
                 SessionLocked: _locked,
                 DisplayOff: _displayOff || _suspended,
-                HiddenByWindows: needsWindowWatch && PausePolicy.IsHidden(monitor.Bounds, monitor.WorkArea, opaque, pauseMode)));
+                HiddenByWindows: hidden && window.IsAnimated));
 
             // Window events fire in bursts while windows minimise/restore; a short debounce on pausing keeps the
             // wallpaper from blinking. Pauses requested by the user, lock or display-off apply at once.
             var immediate = _userPaused || _locked || _displayOff || _suspended;
-            if (window.UpdatePowerState(shouldPause, now, preset.DeepSuspendAfter, immediate ? TimeSpan.Zero : PauseSettleDelay))
+            // Si la pausa la pidió el usuario el escritorio sigue a la vista: no se libera el último fotograma.
+            var suspendAfter = _userPaused && !_locked && !_displayOff && !_suspended ? Timeout.InfiniteTimeSpan : preset.DeepSuspendAfter;
+            if (window.UpdatePowerState(shouldPause, now, suspendAfter, immediate ? TimeSpan.Zero : PauseSettleDelay))
             {
                 anyDeepSuspendedJustNow = true;
             }
         }
 
+        _desktopVisible = anyVisible && !_userPaused && !_locked && !_displayOff && !_suspended;
         if (anyDeepSuspendedJustNow)
         {
             Native.SetTimer(_hwnd, TrimTimer, 1500, 0);

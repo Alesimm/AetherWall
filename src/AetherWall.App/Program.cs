@@ -20,7 +20,7 @@ public static class Program
             .OnBeforeUpdateFastCallback(_ => UpdateService.StopEngineBestEffort())
             .OnAfterUpdateFastCallback(_ =>
             {
-                if (Environment.ProcessPath is { } exe)
+                if (Environment.ProcessPath is { } exe && AetherWall.Core.AppPaths.InstanceSuffix.Length == 0)
                 {
                     Autostart.Default.RepairPath(exe);
                 }
@@ -65,7 +65,8 @@ public static class Program
 
     private static void BringExistingWindowToFront()
     {
-        var hwnd = FindWindowW(null, MainWindow.WindowTitle);
+        // Con la clase de ventana: una carpeta llamada «AetherWall» no cuenta.
+        var hwnd = FindWindowW("WinUIDesktopWin32WindowClass", MainWindow.WindowTitle);
         if (hwnd != 0)
         {
             ShowWindow(hwnd, 9 /* SW_RESTORE */);

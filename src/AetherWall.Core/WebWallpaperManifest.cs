@@ -185,18 +185,20 @@ public static class WebSecurityPolicy
         return false;
     }
 
-    public static string BuildCspHeader(string virtualHost, IReadOnlyList<string> approvedPermissions)
+    /// <summary>
+    /// Argumentos de Chromium que cortan la red por debajo de la página. El filtro de peticiones no
+    /// ve WebSocket ni WebRTC, así que aquí ningún nombre ni IP se resuelve salvo los aprobados.
+    /// </summary>
+    public static string BuildBrowserArguments(string virtualHost, IReadOnlyList<string> approvedPermissions)
     {
-        var allowedHosts = WebPermissions.ExtractApprovedHttpsHosts(approvedPermissions)
-            .Select(h => $"https://{h}")
-            .ToList();
-        var extra = allowedHosts.Count > 0 ? " " + string.Join(' ', allowedHosts) : string.Empty;
-        return $"default-src 'self' https://{virtualHost} data: blob:; " +
-               $"script-src 'self' https://{virtualHost} 'unsafe-inline' 'unsafe-eval' blob:; " +
-               $"style-src 'self' https://{virtualHost} 'unsafe-inline'; " +
-               $"connect-src 'self' https://{virtualHost}{extra}; " +
-               $"img-src 'self' https://{virtualHost} data: blob:{extra}; " +
-               $"media-src 'self' https://{virtualHost} data: blob:{extra}; " +
-               "frame-ancestors 'none'; object-src 'none';";
+        var rules = new StringBuilder("MAP * ~NOTFOUND , EXCLUDE ").Append(virtualHost);
+        foreach (var host in WebPermissions.ExtractApprovedHttpsHosts(approvedPermissions))
+        {
+            rules.Append(" , EXCLUDE ").Append(host);
+        }
+
+        return "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling "
+            + "--no-proxy-server --force-webrtc-ip-handling-policy=disable_non_proxied_udp "
+            + $"--host-resolver-rules=\"{rules}\"";
     }
 }

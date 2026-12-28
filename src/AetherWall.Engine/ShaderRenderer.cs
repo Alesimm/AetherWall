@@ -16,6 +16,9 @@ namespace AetherWall.Engine;
 internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
 {
     private const nuint RenderTimer = 201;
+    private const nuint RecoveryTimer = 202;
+    private const uint RecoveryDelayMs = 2000;
+    private const int MaxRecoveries = 10;
     private const string FullscreenVertexShader = """
         struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
         VSOut main(uint id : SV_VertexID)
@@ -55,6 +58,7 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
     private bool _deepSuspended;
     private bool _disposed;
     private bool _ready;
+    private int _recoveries;
 
     public ShaderRenderer(
         nint parentHwnd,
@@ -69,13 +73,19 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
         _bounds = bounds;
         _width = Math.Max(1, bounds.Width);
         _height = Math.Max(1, bounds.Height);
-        _frameIntervalMs = (uint)Math.Clamp(1000 / Math.Max(1, targetFps), 8, 100);
+        _frameIntervalMs = FrameInterval(targetFps);
         _reportProblem = reportProblem;
 
         InitializePipeline();
     }
 
     public bool IsAnimated => true;
+
+    /// <summary>
+    /// Windows redondea los temporizadores a saltos de unos 15,6 ms: pedir 16 ms daba ~37 fps.
+    /// Se pide un poco menos para caer en el salto correcto.
+    /// </summary>
+    internal static uint FrameInterval(int targetFps) => targetFps >= 45 ? 15u : 30u;
 
     /// <summary>Compila un archivo o código HLSL de pixel shader (ps_5_0, entrada <c>main</c>) y devuelve bytecode o error legible.</summary>
     internal static bool TryCompilePixelShader(string hlslSource, string sourceName, out byte[] bytecode, out string? error)
@@ -148,6 +158,97 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
         }
     }
 
+    /// <summary>Dibuja un fotograma de un shader sin ventana y devuelve sus píxeles BGRA; null si no se puede.</summary>
+    internal static byte[]? RenderStill(string hlslSource, int width, int height, float time)
+    {
+        if (!TryCompileShader(FullscreenVertexShader, "fullscreen_vs", "main", "vs_5_0", out var vsBytes, out _)
+            || !TryCompilePixelShader(hlslSource, "miniatura.hlsl", out var psBytes, out _))
+        {
+            return null;
+        }
+
+        try
+        {
+            // WARP (por software) sirve de reserva si no hay GPU disponible.
+            ID3D11Device? device = null;
+            ID3D11DeviceContext? context = null;
+            foreach (var driver in (DriverType[])[DriverType.Hardware, DriverType.Warp])
+            {
+                if (D3D11.D3D11CreateDevice(null, driver, DeviceCreationFlags.BgraSupport,
+                    [FeatureLevel.Level_11_1, FeatureLevel.Level_11_0], out device, out _, out context).Success)
+                {
+                    break;
+                }
+            }
+
+            if (device is null || context is null)
+            {
+                return null;
+            }
+
+            using (device)
+            using (context)
+            {
+                var description = new Texture2DDescription
+                {
+                    Width = (uint)width,
+                    Height = (uint)height,
+                    MipLevels = 1,
+                    ArraySize = 1,
+                    Format = Format.B8G8R8A8_UNorm,
+                    SampleDescription = new SampleDescription(1, 0),
+                    Usage = ResourceUsage.Default,
+                    BindFlags = BindFlags.RenderTarget,
+                };
+                using var target = device.CreateTexture2D(description);
+                description.Usage = ResourceUsage.Staging;
+                description.BindFlags = BindFlags.None;
+                description.CPUAccessFlags = CpuAccessFlags.Read;
+                using var staging = device.CreateTexture2D(description);
+                using var view = device.CreateRenderTargetView(target);
+                using var vs = device.CreateVertexShader(vsBytes);
+                using var ps = device.CreatePixelShader(psBytes);
+                using var buffer = device.CreateBuffer(new BufferDescription(32, BindFlags.ConstantBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write));
+
+                var mapped = context.Map(buffer, 0, MapMode.WriteDiscard, Vortice.Direct3D11.MapFlags.None);
+                *(ShaderParams*)mapped.DataPointer = new ShaderParams
+                {
+                    ResolutionX = width,
+                    ResolutionY = height,
+                    Time = time,
+                    Delta = 0.016f,
+                    MouseX = 0.62f,
+                    MouseY = 0.42f,
+                };
+                context.Unmap(buffer, 0);
+
+                context.OMSetRenderTargets(view);
+                context.RSSetViewport(0, 0, width, height);
+                context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+                context.VSSetShader(vs);
+                context.PSSetShader(ps);
+                context.PSSetConstantBuffer(0, buffer);
+                context.Draw(3, 0);
+                context.CopyResource(staging, target);
+
+                var read = context.Map(staging, 0, MapMode.Read, Vortice.Direct3D11.MapFlags.None);
+                var pixels = new byte[width * height * 4];
+                for (var y = 0; y < height; y++)
+                {
+                    Marshal.Copy(read.DataPointer + (nint)(y * read.RowPitch), pixels, y * width * 4, width * 4);
+                }
+
+                context.Unmap(staging, 0);
+                return pixels;
+            }
+        }
+        catch (Exception ex) when (ex is SharpGen.Runtime.SharpGenException or DllNotFoundException)
+        {
+            Log.Warn($"Cannot render a shader thumbnail: {ex.Message}");
+            return null;
+        }
+    }
+
     public void SetPaused(bool paused)
     {
         if (_paused == paused || _disposed)
@@ -204,6 +305,17 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
             return 0;
         }
 
+        if (message == Native.WM_TIMER && wParam == RecoveryTimer)
+        {
+            Native.KillTimer(_parentHwnd, RecoveryTimer);
+            if (!_deepSuspended)
+            {
+                InitializePipeline();
+            }
+
+            return 0;
+        }
+
         if (message == Native.WM_ERASEBKGND)
         {
             return 1;
@@ -216,6 +328,7 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
     {
         _disposed = true;
         Native.KillTimer(_parentHwnd, RenderTimer);
+        Native.KillTimer(_parentHwnd, RecoveryTimer);
         ReleasePipeline();
         if (_childHwnd != 0 && Native.IsWindow(_childHwnd))
         {
@@ -328,13 +441,30 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
                 Native.SetTimer(_parentHwnd, RenderTimer, _frameIntervalMs, 0);
             }
 
-            Log.Info($"Shader ready: {_name} ({_width}x{_height}, ~{1000 / _frameIntervalMs} fps)");
+            Log.Info($"Shader ready: {_name} ({_width}x{_height}, timer {_frameIntervalMs} ms)");
         }
         catch (Exception ex)
         {
             Log.Error($"Shader init failed '{_name}'", ex);
             ReleasePipeline();
             _reportProblem($"No se pudo iniciar Direct3D 11 para «{_name}».");
+        }
+    }
+
+    /// <summary>La tarjeta gráfica se reinició o el controlador se actualizó: rehacer todo, sin insistir sin fin.</summary>
+    private void Recover(string reason)
+    {
+        Native.KillTimer(_parentHwnd, RenderTimer);
+        ReleasePipeline();
+        if (_recoveries++ < MaxRecoveries)
+        {
+            Log.Warn($"Shader '{_name}' lost the graphics device ({reason}); rebuilding");
+            Native.SetTimer(_parentHwnd, RecoveryTimer, RecoveryDelayMs, 0);
+        }
+        else
+        {
+            Log.Warn($"Shader '{_name}' could not recover the graphics device");
+            _reportProblem($"La tarjeta gráfica dejó de responder con «{_name}». Vuelve a aplicarlo.");
         }
     }
 
@@ -361,28 +491,39 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
             _smoothMouseY += (ny - _smoothMouseY) * alpha;
         }
 
-        var mapped = _context.Map(_cbuffer, 0, MapMode.WriteDiscard, Vortice.Direct3D11.MapFlags.None);
-        var paramsData = new ShaderParams
+        try
         {
-            ResolutionX = _width,
-            ResolutionY = _height,
-            Time = (float)_elapsedSeconds,
-            Delta = (float)dt,
-            MouseX = _smoothMouseX,
-            MouseY = _smoothMouseY,
-        };
-        *(ShaderParams*)mapped.DataPointer = paramsData;
-        _context.Unmap(_cbuffer, 0);
+            var mapped = _context.Map(_cbuffer, 0, MapMode.WriteDiscard, Vortice.Direct3D11.MapFlags.None);
+            var paramsData = new ShaderParams
+            {
+                ResolutionX = _width,
+                ResolutionY = _height,
+                Time = (float)_elapsedSeconds,
+                Delta = (float)dt,
+                MouseX = _smoothMouseX,
+                MouseY = _smoothMouseY,
+            };
+            *(ShaderParams*)mapped.DataPointer = paramsData;
+            _context.Unmap(_cbuffer, 0);
 
-        _context.OMSetRenderTargets(_rtv);
-        _context.RSSetViewport(0, 0, _width, _height);
-        _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
-        _context.IASetInputLayout(null);
-        _context.VSSetShader(_vs);
-        _context.PSSetShader(_ps);
-        _context.PSSetConstantBuffer(0, _cbuffer);
-        _context.Draw(3, 0);
-        _swapChain.Present(1, PresentFlags.None);
+            _context.OMSetRenderTargets(_rtv);
+            _context.RSSetViewport(0, 0, _width, _height);
+            _context.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+            _context.IASetInputLayout(null);
+            _context.VSSetShader(_vs);
+            _context.PSSetShader(_ps);
+            _context.PSSetConstantBuffer(0, _cbuffer);
+            _context.Draw(3, 0);
+            var result = _swapChain.Present(1, PresentFlags.None);
+            if (result.Failure)
+            {
+                Recover($"Present 0x{result.Code:X8}");
+            }
+        }
+        catch (SharpGen.Runtime.SharpGenException ex)
+        {
+            Recover($"0x{ex.HResult:X8}");
+        }
     }
 
     private void ReleasePipeline()

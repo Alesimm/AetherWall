@@ -28,7 +28,7 @@ public static class UpdateConfig
     /// 1) <c>AETHERWALL_UPDATE_URL</c> if set (HTTP/HTTPS URL or local directory path — useful for testing and mirrors).
     /// 2) GitHub Releases for <see cref="DefaultRepositoryUrl"/> (optionally authenticated with <c>AETHERWALL_GITHUB_TOKEN</c>).
     /// </summary>
-    public static UpdateFeedSpec Resolve(Func<string, string?>? getEnv = null, bool includePrereleases = true)
+    public static UpdateFeedSpec Resolve(Func<string, string?>? getEnv = null, bool includePrereleases = false)
     {
         var read = getEnv ?? Environment.GetEnvironmentVariable;
         var overrideUrl = read(UpdateUrlEnvVar)?.Trim();

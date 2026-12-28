@@ -44,6 +44,7 @@ public sealed class JsonStore<T>(string path, JsonTypeInfo<T> typeInfo, Func<T, 
         using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
         {
             JsonSerializer.Serialize(stream, value, typeInfo);
+            stream.Flush(flushToDisk: true); // un apagón no debe dejar el archivo vacío
         }
 
         for (var attempt = 0; ; attempt++)

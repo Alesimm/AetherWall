@@ -139,7 +139,10 @@ public sealed class IpcServer : IDisposable
                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
 
-                var request = await IpcFraming.ReadAsync(pipe, CoreJsonContext.Default.IpcRequest, ct).ConfigureAwait(false);
+                // Un cliente que conecta y no envía nada no puede bloquear a los demás.
+                using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                readCts.CancelAfter(TimeSpan.FromSeconds(2));
+                var request = await IpcFraming.ReadAsync(pipe, CoreJsonContext.Default.IpcRequest, readCts.Token).ConfigureAwait(false);
                 if (request is not null)
                 {
                     var response = _handler(request);
@@ -147,14 +150,17 @@ public sealed class IpcServer : IDisposable
                     await IpcFraming.WriteAsync(pipe, response, CoreJsonContext.Default.IpcResponse, writeCts.Token).ConfigureAwait(false);
                 }
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 break;
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException)
+#pragma warning disable CA1031 // Un mensaje mal formado o un fallo del manejador no puede tumbar el servidor.
+            catch (Exception)
             {
-                // Transient client disconnect; keep accepting.
+                // Se descarta esta conexión y se sigue atendiendo.
+                await Task.Delay(20, CancellationToken.None).ConfigureAwait(false);
             }
+#pragma warning restore CA1031
         }
     }
 }
