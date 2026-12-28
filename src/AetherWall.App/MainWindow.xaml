@@ -10,7 +10,9 @@
         AllowDrop="True"
         Background="{StaticResource StudioBgBrush}"
         DragOver="OnDragOver"
-        Drop="OnDrop">
+        Drop="OnDrop"
+        KeyDown="OnRootKeyDown"
+        SizeChanged="OnRootSizeChanged">
         <Grid.Resources>
             <MenuFlyout x:Name="ItemMenu">
                 <MenuFlyoutItem Click="OnMenuApplyClick" Text="Aplicar">
@@ -44,7 +46,7 @@
             <Style x:Key="RailButtonStyle" TargetType="Button">
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Left" />
-                <Setter Property="Height" Value="40" />
+                <Setter Property="Height" Value="36" />
                 <Setter Property="Padding" Value="12,0,12,0" />
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="BorderThickness" Value="0" />
@@ -301,6 +303,10 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
                         <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="12">
                             <TextBlock
@@ -318,7 +324,7 @@
                                 Text="0 fondos" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                        <StackPanel x:Name="LibraryControls" Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
                             <ComboBox
                                 x:Name="TargetBox"
                                 MinWidth="150"
@@ -398,11 +404,16 @@
                     </Grid>
 
                     <!--  Collections Pill Row  -->
-                    <StackPanel
+                    <ScrollViewer
                         Grid.Row="1"
-                        Margin="32,0,32,18"
-                        Orientation="Horizontal"
-                        Spacing="8">
+                        Margin="32,0,32,8"
+                        Padding="0,0,0,16"
+                        HorizontalScrollBarVisibility="Auto"
+                        HorizontalScrollMode="Auto"
+                        PointerWheelChanged="OnHorizontalRowWheel"
+                        VerticalScrollBarVisibility="Disabled"
+                        VerticalScrollMode="Disabled">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
                         <ComboBox
                             x:Name="CollectionBox"
                             MinWidth="150"
@@ -479,6 +490,7 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
+                    </ScrollViewer>
 
                     <!--  Main Gallery Scroll Area  -->
                     <ScrollViewer
@@ -488,6 +500,7 @@
                         <StackPanel Spacing="16">
                             <GridView
                                 x:Name="Gallery"
+                                ContextRequested="OnGalleryContextRequested"
                                 IsItemClickEnabled="True"
                                 ItemClick="OnItemClick"
                                 ItemTemplate="{StaticResource WallpaperTemplate}"
@@ -497,6 +510,7 @@
                                 <GridView.ItemContainerStyle>
                                     <Style TargetType="GridViewItem">
                                         <Setter Property="Margin" Value="0,0,16,18" />
+                                        <Setter Property="UseSystemFocusVisuals" Value="True" />
                                         <Setter Property="Padding" Value="0" />
                                         <Setter Property="Template">
                                             <Setter.Value>
@@ -553,7 +567,7 @@
                                     HorizontalAlignment="Center"
                                     FontSize="12.5"
                                     Foreground="{StaticResource StudioMutedBrush}"
-                                    Text="Arrastra imágenes, vídeos o paquetes .awp/.html" />
+                                    Text="Arrastra imágenes, vídeos, shaders .hlsl o fondos .awp/.html" />
                                 <Button
                                     Margin="0,6,0,0"
                                     Padding="18,8"
@@ -651,6 +665,10 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
                         <StackPanel VerticalAlignment="Center" Orientation="Horizontal" Spacing="12">
                             <TextBlock
@@ -667,7 +685,7 @@
                                 Text="" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                        <StackPanel x:Name="DiscoverControls" Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
                             <Border
                                 Width="280"
                                 Height="34"
@@ -727,13 +745,17 @@
                     </Grid>
 
                     <!--  Row 2: Quick Category Pills + Source & Media Filter Dropdowns  -->
-                    <Grid Grid.Row="1" Margin="32,0,32,16" ColumnSpacing="12">
+                    <Grid Grid.Row="1" Margin="32,0,32,8" ColumnSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
 
-                        <ScrollViewer HorizontalScrollBarVisibility="Hidden" HorizontalScrollMode="Auto" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
+                        <ScrollViewer Padding="0,0,0,16" HorizontalScrollBarVisibility="Auto" HorizontalScrollMode="Auto" PointerWheelChanged="OnHorizontalRowWheel" VerticalScrollBarVisibility="Disabled" VerticalScrollMode="Disabled">
                             <StackPanel Orientation="Horizontal" Spacing="6">
                                 <Button x:Name="CatPopular" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Populares" CornerRadius="15" FontSize="12" Tag="popular" />
                                 <Button x:Name="CatAnimated" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Animados" CornerRadius="15" FontSize="12" Tag="animated" />
@@ -747,7 +769,7 @@
                             </StackPanel>
                         </ScrollViewer>
 
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal" Spacing="8">
+                        <StackPanel x:Name="DiscoverDropdowns" Grid.Column="1" VerticalAlignment="Top" Orientation="Horizontal" Spacing="8">
                             <ComboBox
                                 x:Name="DiscoverProviderBox"
                                 MinWidth="128"
@@ -934,6 +956,17 @@
                                 </GridView.ItemContainerStyle>
                             </GridView>
 
+                            <Button
+                                x:Name="DiscoverMoreResultsButton"
+                                Padding="18,8"
+                                HorizontalAlignment="Center"
+                                Background="{StaticResource StudioElevatedBrush}"
+                                BorderBrush="{StaticResource StudioBorderBrush}"
+                                Click="OnDiscoverLoadMoreClick"
+                                Content="Cargar más"
+                                CornerRadius="10"
+                                Visibility="Collapsed" />
+
                             <StackPanel
                                 x:Name="DiscoverNoResults"
                                 Margin="0,56,0,0"
@@ -1059,6 +1092,53 @@
                                         Value="35"
                                         ValueChanged="OnVolumeChanged" />
                                 </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!--  Rotación automática  -->
+                        <Border
+                            Padding="20"
+                            Background="{StaticResource StudioCardBrush}"
+                            BorderBrush="{StaticResource StudioBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12">
+                            <StackPanel Spacing="14">
+                                <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource StudioInkBrush}" Text="Rotación automática" />
+                                <TextBlock
+                                    FontSize="12.5"
+                                    Foreground="{StaticResource StudioBodyBrush}"
+                                    Text="Cambia el fondo cada cierto tiempo. Solo cuenta mientras se ve el escritorio."
+                                    TextWrapping="Wrap" />
+                                <Grid ColumnSpacing="16">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox
+                                        x:Name="SlideshowIntervalBox"
+                                        HorizontalAlignment="Stretch"
+                                        DisplayMemberPath="Label"
+                                        Header="Intervalo"
+                                        SelectionChanged="OnSlideshowSelected" />
+                                    <ComboBox
+                                        x:Name="SlideshowSourceBox"
+                                        Grid.Column="1"
+                                        HorizontalAlignment="Stretch"
+                                        DisplayMemberPath="Label"
+                                        Header="Fondos que participan"
+                                        SelectionChanged="OnSlideshowSelected" />
+                                </Grid>
+                                <Grid>
+                                    <TextBlock VerticalAlignment="Center" Foreground="{StaticResource StudioInkBrush}" Text="Orden aleatorio" />
+                                    <ToggleSwitch
+                                        x:Name="SlideshowShuffleSwitch"
+                                        HorizontalAlignment="Right"
+                                        MinWidth="0"
+                                        AutomationProperties.Name="Orden aleatorio"
+                                        OffContent="No"
+                                        OnContent="Sí"
+                                        Toggled="OnSlideshowChanged" />
+                                </Grid>
                             </StackPanel>
                         </Border>
 
@@ -1220,6 +1300,8 @@
             BorderBrush="{StaticResource StudioBorderBrush}"
             BorderThickness="0,0,1,0"
             Canvas.ZIndex="20"
+            GotFocus="OnSidebarGotFocus"
+            LostFocus="OnSidebarLostFocus"
             PointerEntered="OnSidebarPointerEntered"
             PointerExited="OnSidebarPointerExited">
             <Grid Padding="10,14,10,14">
@@ -1232,7 +1314,7 @@
                 <!--  Top Brand Mark + Expanding Wordmark  -->
                 <StackPanel
                     Grid.Row="0"
-                    Margin="6,2,0,24"
+                    Margin="6,2,0,14"
                     Orientation="Horizontal"
                     Spacing="12">
                     <Image
@@ -1250,39 +1332,45 @@
                 </StackPanel>
 
                 <!--  Navigation Icons + Expanding Labels  -->
-                <StackPanel Grid.Row="1" Spacing="6">
-                    <Button x:Name="NavAllButton" Click="OnNavFilterClick" Style="{StaticResource RailButtonStyle}" Tag="all" ToolTipService.ToolTip="Todos">
+                <StackPanel Grid.Row="1" Spacing="4">
+                    <Button x:Name="NavAllButton" AutomationProperties.Name="Todos" Click="OnNavFilterClick" Style="{StaticResource RailButtonStyle}" Tag="all" ToolTipService.ToolTip="Todos">
                         <StackPanel Orientation="Horizontal" Spacing="14">
                             <FontIcon Width="20" FontSize="15" Glyph="&#xF0E2;" />
                             <TextBlock x:Name="RailLabelAll" VerticalAlignment="Center" FontSize="13" Opacity="0" Text="Todos" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavFavoritesButton" Click="OnNavFilterClick" Style="{StaticResource RailButtonStyle}" Tag="favorites" ToolTipService.ToolTip="Favoritos">
+                    <Button x:Name="NavFavoritesButton" AutomationProperties.Name="Favoritos" Click="OnNavFilterClick" Style="{StaticResource RailButtonStyle}" Tag="favorites" ToolTipService.ToolTip="Favoritos">
                         <StackPanel Orientation="Horizontal" Spacing="14">
                             <FontIcon Width="20" FontSize="15" Glyph="&#xE734;" />
                             <TextBlock x:Name="RailLabelFavorites" VerticalAlignment="Center" FontSize="13" Opacity="0" Text="Favoritos" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavImagesButton" Click="OnNavFilterClick" Style="{StaticResource RailButtonStyle}" Tag="images" ToolTipService.ToolTip="Imágenes">
+                    <Button x:Name="NavImagesButton" AutomationProperties.Name="Imágenes" Click="OnNavFilterClick" Style="{StaticResource RailButtonStyle}" Tag="images" ToolTipService.ToolTip="Imágenes">
                         <StackPanel Orientation="Horizontal" Spacing="14">
                             <FontIcon Width="20" FontSize="15" Glyph="&#xEB9F;" />
                             <TextBlock x:Name="RailLabelImages" VerticalAlignment="Center" FontSize="13" Opacity="0" Text="Imágenes" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavVideosButton" Click="OnNavFilterClick" Style="{StaticResource RailButtonStyle}" Tag="videos" ToolTipService.ToolTip="Vídeos">
+                    <Button x:Name="NavVideosButton" AutomationProperties.Name="Vídeos" Click="OnNavFilterClick" Style="{StaticResource RailButtonStyle}" Tag="videos" ToolTipService.ToolTip="Vídeos">
                         <StackPanel Orientation="Horizontal" Spacing="14">
                             <FontIcon Width="20" FontSize="15" Glyph="&#xE714;" />
                             <TextBlock x:Name="RailLabelVideos" VerticalAlignment="Center" FontSize="13" Opacity="0" Text="Vídeos" />
                         </StackPanel>
                     </Button>
-                    <Button x:Name="NavWebButton" Click="OnNavFilterClick" Style="{StaticResource RailButtonStyle}" Tag="web" ToolTipService.ToolTip="Web">
+                    <Button x:Name="NavWebButton" AutomationProperties.Name="Fondos web" Click="OnNavFilterClick" Style="{StaticResource RailButtonStyle}" Tag="web" ToolTipService.ToolTip="Web">
                         <StackPanel Orientation="Horizontal" Spacing="14">
                             <FontIcon Width="20" FontSize="15" Glyph="&#xE774;" />
                             <TextBlock x:Name="RailLabelWeb" VerticalAlignment="Center" FontSize="13" Opacity="0" Text="Web" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="NavShadersButton" AutomationProperties.Name="Shaders" Click="OnNavFilterClick" Style="{StaticResource RailButtonStyle}" Tag="shaders" ToolTipService.ToolTip="Shaders">
+                        <StackPanel Orientation="Horizontal" Spacing="14">
+                            <FontIcon Width="20" FontSize="15" Glyph="&#xE790;" />
+                            <TextBlock x:Name="RailLabelShaders" VerticalAlignment="Center" FontSize="13" Opacity="0" Text="Shaders" />
+                        </StackPanel>
+                    </Button>
                     <Border Height="1" Margin="8,6,8,6" Background="{StaticResource StudioBorderBrush}" />
-                    <Button x:Name="NavDiscoverButton" Click="OnNavDiscoverClick" Style="{StaticResource RailButtonStyle}" ToolTipService.ToolTip="Descubrir">
+                    <Button x:Name="NavDiscoverButton" AutomationProperties.Name="Descubrir" Click="OnNavDiscoverClick" Style="{StaticResource RailButtonStyle}" ToolTipService.ToolTip="Descubrir">
                         <StackPanel Orientation="Horizontal" Spacing="14">
                             <FontIcon Width="20" FontSize="15" Glyph="&#xE721;" />
                             <TextBlock x:Name="RailLabelDiscover" VerticalAlignment="Center" FontSize="13" Opacity="0" Text="Descubrir" />
@@ -1293,7 +1381,7 @@
                 <!--  Bottom: Settings + Status Dot  -->
                 <StackPanel Grid.Row="2" Spacing="10">
                     <Grid>
-                        <Button x:Name="NavSettingsButton" Click="OnNavSettingsClick" Style="{StaticResource RailButtonStyle}" ToolTipService.ToolTip="Configuración">
+                        <Button x:Name="NavSettingsButton" AutomationProperties.Name="Configuración" Click="OnNavSettingsClick" Style="{StaticResource RailButtonStyle}" ToolTipService.ToolTip="Configuración">
                             <StackPanel Orientation="Horizontal" Spacing="14">
                                 <FontIcon Width="20" FontSize="15" Glyph="&#xE9E9;" />
                                 <TextBlock x:Name="RailLabelSettings" VerticalAlignment="Center" FontSize="13" Opacity="0" Text="Configuración" />
@@ -1312,7 +1400,7 @@
                     </Grid>
 
                     <StackPanel Margin="16,4,0,4" Orientation="Horizontal" Spacing="12">
-                        <Ellipse x:Name="RailStatusDot" Width="7" Height="7" VerticalAlignment="Center" Fill="#5D6068" />
+                        <Ellipse x:Name="RailStatusDot" Width="7" Height="7" VerticalAlignment="Center" Fill="{StaticResource StudioSubtleBrush}" />
                         <TextBlock
                             x:Name="RailStatusLabel"
                             VerticalAlignment="Center"
@@ -1436,7 +1524,7 @@
                             Grid.Column="1"
                             VerticalAlignment="Center"
                             FontSize="11"
-                            Foreground="#7A7F8A"
+                            Foreground="{StaticResource StudioSubtleBrush}"
                             Text="Mueve el ratón para cerrar" />
                     </Grid>
                 </StackPanel>
@@ -1456,6 +1544,7 @@
 
             <Border
                 x:Name="ModalCard"
+                TabFocusNavigation="Cycle"
                 Width="440"
                 Padding="24"
                 HorizontalAlignment="Center"

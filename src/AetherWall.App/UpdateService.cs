@@ -22,7 +22,8 @@ internal sealed record UpdateCheckResult(
     string? TargetVersion = null,
     UpdateInfo? VelopackInfo = null,
     string? PortableInstallerUrl = null,
-    string? ReleasePageUrl = null);
+    string? ReleasePageUrl = null,
+    string? PortableInstallerSha256 = null);
 
 /// <summary>
 /// Checks, downloads, and applies AetherWall updates seamlessly in both Velopack-installed mode
@@ -38,7 +39,8 @@ internal sealed class UpdateService
 
     public UpdateService()
     {
-        _spec = UpdateConfig.Resolve();
+        // Las versiones preliminares solo se ofrecen a quien ya usa una.
+        _spec = UpdateConfig.Resolve(includePrereleases: CurrentVersion.Contains('-', StringComparison.Ordinal));
         IUpdateSource source = _spec.Kind switch
         {
             UpdateSourceKind.Url => new SimpleWebSource(_spec.Location),
@@ -74,11 +76,19 @@ internal sealed class UpdateService
             return;
         }
 
-        if (!string.IsNullOrEmpty(available.PortableInstallerUrl))
+        if (!string.IsNullOrEmpty(available.PortableInstallerUrl) && !string.IsNullOrEmpty(available.PortableInstallerSha256))
         {
             var tempSetup = Path.Combine(Path.GetTempPath(), $"AetherWall-Setup-{available.TargetVersion ?? "latest"}.exe");
             await DownloadFileWithProgressAsync(available.PortableInstallerUrl, tempSetup, onProgress, ct).ConfigureAwait(false);
             ct.ThrowIfCancellationRequested();
+
+            // Nunca se ejecuta un instalador que no coincida con la huella publicada en la release.
+            var hash = await WallpaperDownloader.ComputeSha256Async(tempSetup, ct).ConfigureAwait(false);
+            if (!string.Equals(hash, available.PortableInstallerSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                File.Delete(tempSetup);
+                throw new InvalidOperationException("La huella del instalador descargado no coincide.");
+            }
 
             StopEngineBestEffort();
             Process.Start(new ProcessStartInfo(tempSetup) { UseShellExecute = true })?.Dispose();
@@ -152,6 +162,11 @@ internal sealed class UpdateService
                     continue;
                 }
 
+                if (!_spec.IncludePrereleases && rel.TryGetProperty("prerelease", out var pre) && pre.GetBoolean())
+                {
+                    continue;
+                }
+
                 var tag = rel.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() : null;
                 if (string.IsNullOrWhiteSpace(tag) || !UpdateConfig.IsNewerVersion(tag, CurrentVersion))
                 {
@@ -159,6 +174,7 @@ internal sealed class UpdateService
                 }
 
                 string? setupUrl = null;
+                string? setupSha256 = null;
                 if (rel.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var asset in assets.EnumerateArray())
@@ -167,6 +183,8 @@ internal sealed class UpdateService
                         if (string.Equals(name, "AetherWall-win-Setup.exe", StringComparison.OrdinalIgnoreCase))
                         {
                             setupUrl = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
+                            var digest = asset.TryGetProperty("digest", out var d) ? d.GetString() : null;
+                            setupSha256 = digest is not null && digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..] : null;
                             break;
                         }
                     }
@@ -179,7 +197,8 @@ internal sealed class UpdateService
                     $"Nueva versión {display} disponible",
                     display,
                     PortableInstallerUrl: setupUrl,
-                    ReleasePageUrl: htmlUrl);
+                    ReleasePageUrl: htmlUrl,
+                    PortableInstallerSha256: setupSha256);
             }
 
             return new UpdateCheckResult(UpdateCheckStatus.UpToDate, $"Actualizado ({CurrentVersion})");
@@ -231,7 +250,7 @@ internal sealed class UpdateService
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("AetherWall", "0.2"));
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("AetherWall", ContentHttp.UserAgentVersion));
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
     }

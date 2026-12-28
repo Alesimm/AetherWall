@@ -152,6 +152,10 @@ public sealed class ContentProviderTests : IDisposable
 
         Assert.True(dupResult.Deduplicated);
         Assert.Equal(result.FilePath, dupResult.FilePath);
+
+        // Descubrir usa esto para mostrar «Aplicar» en lo que ya está en disco.
+        Assert.Equal(result.FilePath, downloader.FindDownloaded(firstItem));
+        Assert.Null(downloader.FindDownloaded(firstItem with { Id = "nunca-descargado" }));
     }
 
     [Fact]

@@ -18,9 +18,6 @@ public sealed partial class RemoteWallpaperItem(RemoteWallpaper remote) : INotif
     {
         "workshop" => "Workshop",
         "wallhaven" => "Wallhaven",
-        "nasa" => "NASA",
-        "openverse" => "Openverse",
-        "wikimedia" => "Wikimedia",
         _ => Remote.ProviderId,
     };
 

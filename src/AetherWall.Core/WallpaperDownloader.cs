@@ -29,6 +29,14 @@ public sealed class WallpaperDownloader(HttpClient http, string? downloadDir = n
 
     public string DownloadDirectory { get; } = downloadDir ?? AppPaths.DownloadsDir;
 
+    /// <summary>Ruta del archivo si este resultado ya se descargó antes; si no, null.</summary>
+    public string? FindDownloaded(RemoteWallpaper item)
+    {
+        var baseName = SanitizeFileName($"{item.ProviderId}-{item.Id}-{item.Title}");
+        var path = Path.Combine(DownloadDirectory, baseName + ResolveExtension(item.FileExtension, item.DownloadUrl));
+        return File.Exists(path) && File.Exists(path + ".attribution.json") ? path : null;
+    }
+
     public async Task<DownloadResult> DownloadAsync(
         RemoteWallpaper item,
         IContentProvider? provider = null,

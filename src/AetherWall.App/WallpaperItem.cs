@@ -37,17 +37,6 @@ public sealed partial class WallpaperItem(LibraryItem item) : INotifyPropertyCha
         _ => "\uEB9F",
     };
 
-    /// <summary>Small label on the card for wallpapers that move; empty for stills.</summary>
-    public string Badge { get; } = item.Kind switch
-    {
-        WallpaperKind.Video => "VÍDEO",
-        WallpaperKind.Web => "WEB",
-        WallpaperKind.Shader => "SHADER",
-        _ => System.IO.Path.GetExtension(item.Path).Equals(".gif", StringComparison.OrdinalIgnoreCase) ? "GIF" : string.Empty,
-    };
-
-    public Visibility BadgeVisibility => Badge.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-
     public string MetadataText
     {
         get;
