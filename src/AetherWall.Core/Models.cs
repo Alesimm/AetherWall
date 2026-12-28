@@ -144,6 +144,14 @@ public sealed class AppState
 
     public PerformanceProfile Profile { get; set; } = PerformanceProfile.Balanced;
 
+    /// <summary>Minutos entre cambios automáticos de fondo; 0 = desactivado.</summary>
+    public int SlideshowMinutes { get; set; }
+
+    /// <summary>De dónde salen los fondos: <see cref="Slideshow.All"/>, <see cref="Slideshow.Favorites"/> o el id de una colección.</summary>
+    public string SlideshowSource { get; set; } = Slideshow.All;
+
+    public bool SlideshowShuffle { get; set; }
+
     /// <summary>
     /// Fondos web aprobados por el usuario (docs/SECURITY.md). Cada entrada une la huella del contenido
     /// con la ruta: si el archivo cambia, hay que volver a aprobarlo.

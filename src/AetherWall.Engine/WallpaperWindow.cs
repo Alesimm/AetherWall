@@ -43,7 +43,9 @@ internal sealed class WallpaperWindow : IDisposable
 
     public nint Hwnd { get; }
 
-    public WallpaperRequest Request { get; }
+    public WallpaperRequest Request { get; private set; }
+
+    public void UpdateMonitor(MonitorInfo monitor) => Request = Request with { Monitor = monitor };
 
     /// <summary>Why this wallpaper is not showing, in words for the user; null when all is well.</summary>
     public string? Problem { get; private set; }

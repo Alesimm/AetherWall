@@ -427,6 +427,71 @@ public sealed class WindowFinderTests
     }
 }
 
+public sealed class ShaderThumbnailTests : TempFolderTests
+{
+    [Fact]
+    public async Task Renders_a_shader_offscreen_and_caches_the_png()
+    {
+        var shader = Path.Combine(Dir, "red.hlsl");
+        await File.WriteAllTextAsync(shader, "float4 main() : SV_Target { return float4(1, 0, 0, 1); }", TestContext.Current.CancellationToken);
+
+        var png = ShaderThumbnailer.GetOrCreate(shader, Dir);
+
+        Assert.NotNull(png);
+        var pixels = await StillImage.DecodeAsync(png, 8, 8, FitMode.Stretch);
+        Assert.True(Bgra.At(pixels, 8, 4, 4).IsNear(Bgra.Red, 3));
+        Assert.Equal(png, ShaderThumbnailer.GetOrCreate(shader, Dir));
+    }
+
+    [Fact]
+    public void A_broken_shader_has_no_thumbnail()
+    {
+        var shader = Path.Combine(Dir, "bad.hlsl");
+        File.WriteAllText(shader, "esto no compila");
+        Assert.Null(ShaderThumbnailer.GetOrCreate(shader, Dir));
+    }
+
+    [Fact]
+    public void Every_bundled_shader_renders_something()
+    {
+        var shaders = Path.Combine(FindRepository(), "catalog", "shaders");
+        var files = Directory.GetFiles(shaders, "*.hlsl");
+        Assert.True(files.Length >= 5);
+        foreach (var file in files)
+        {
+            var pixels = ShaderRenderer.RenderStill(File.ReadAllText(file), 64, 36, 3f);
+            Assert.True(pixels is not null, Path.GetFileName(file));
+            Assert.True(pixels.Distinct().Count() > 4, Path.GetFileName(file));
+        }
+    }
+
+    private static string FindRepository([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", ".."));
+
+    [Theory]
+    [InlineData(60, 15u)]
+    [InlineData(30, 30u)]
+    public void Frame_interval_matches_the_windows_timer(int fps, uint expected) =>
+        Assert.Equal(expected, ShaderRenderer.FrameInterval(fps));
+}
+
+public sealed class LogRotationTests : TempFolderTests
+{
+    [Fact]
+    public void A_log_that_grew_too_much_is_moved_aside()
+    {
+        var path = Path.Combine(Dir, "engine.log");
+        File.WriteAllText(path, new string('x', 200));
+
+        Log.RotateIfNeeded(path, 500);
+        Assert.True(File.Exists(path));
+
+        Log.RotateIfNeeded(path, 100);
+        Assert.False(File.Exists(path));
+        Assert.True(File.Exists(path + ".old"));
+    }
+}
+
 public sealed class MonitorTests
 {
     [Fact]

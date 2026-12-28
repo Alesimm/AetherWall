@@ -9,6 +9,8 @@ internal enum TrayCommand
     OpenApp = 1,
     TogglePause = 2,
     Exit = 3,
+    NextWallpaper = 4,
+    ToggleMute = 5,
 }
 
 /// <summary>Notification-area icon: the only UI the engine has.</summary>
@@ -25,7 +27,8 @@ internal sealed class TrayIcon : IDisposable
         var trayIcoPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AetherWallTray.ico");
         if (File.Exists(trayIcoPath))
         {
-            var custom = Native.LoadImageW(0, trayIcoPath, Native.IMAGE_ICON, 32, 32, Native.LR_LOADFROMFILE);
+            var custom = Native.LoadImageW(0, trayIcoPath, Native.IMAGE_ICON,
+                Native.GetSystemMetrics(Native.SM_CXSMICON), Native.GetSystemMetrics(Native.SM_CYSMICON), Native.LR_LOADFROMFILE);
             if (custom != 0)
             {
                 _icon = custom;
@@ -67,13 +70,15 @@ internal sealed class TrayIcon : IDisposable
         }
     }
 
-    public TrayCommand ShowMenu(bool paused)
+    public TrayCommand ShowMenu(bool paused, bool muted)
     {
         var menu = Native.CreatePopupMenu();
         try
         {
             Native.AppendMenuW(menu, Native.MF_STRING, (nuint)TrayCommand.OpenApp, "Abrir AetherWall");
             Native.AppendMenuW(menu, Native.MF_STRING, (nuint)TrayCommand.TogglePause, paused ? "Reanudar fondos" : "Pausar fondos");
+            Native.AppendMenuW(menu, Native.MF_STRING, (nuint)TrayCommand.NextWallpaper, "Siguiente fondo");
+            Native.AppendMenuW(menu, Native.MF_STRING, (nuint)TrayCommand.ToggleMute, muted ? "Activar sonido" : "Silenciar");
             Native.AppendMenuW(menu, Native.MF_SEPARATOR, 0, null);
             Native.AppendMenuW(menu, Native.MF_STRING, (nuint)TrayCommand.Exit, "Salir");
 

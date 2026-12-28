@@ -24,8 +24,11 @@ public sealed class SqliteLibraryStore
             Pooling = false,
         }.ToString();
 
+        // La importación de library.json es de una sola vez: solo al crear la base de datos.
+        // Si no, al vaciar la biblioteca volverían los fondos borrados.
+        var isNew = !File.Exists(dbPath);
         InitializeSchema();
-        if (legacyJsonPath is not null)
+        if (isNew && legacyJsonPath is not null)
         {
             MigrateLegacyJsonIfEmpty(legacyJsonPath);
         }

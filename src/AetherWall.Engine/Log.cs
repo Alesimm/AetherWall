@@ -15,15 +15,21 @@ public static class Log
         {
             Directory.CreateDirectory(AppPaths.LogsDir);
             _path = Path.Combine(AppPaths.LogsDir, name + ".log");
-            var info = new FileInfo(_path);
-            if (info.Exists && info.Length > MaxBytes)
-            {
-                File.Move(_path, _path + ".old", overwrite: true);
-            }
+            RotateIfNeeded(_path, MaxBytes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _path = null;
+        }
+    }
+
+    /// <summary>Guarda el registro anterior como .old cuando supera el tamaño máximo.</summary>
+    internal static void RotateIfNeeded(string path, long maxBytes)
+    {
+        var info = new FileInfo(path);
+        if (info.Exists && info.Length > maxBytes)
+        {
+            File.Move(path, path + ".old", overwrite: true);
         }
     }
 
@@ -45,6 +51,7 @@ public static class Log
         {
             lock (Gate)
             {
+                RotateIfNeeded(_path, MaxBytes); // el motor puede pasar semanas encendido
                 File.AppendAllText(_path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} {level} {message}{Environment.NewLine}");
             }
         }

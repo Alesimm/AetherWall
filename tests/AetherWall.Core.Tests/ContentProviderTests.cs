@@ -45,159 +45,17 @@ public sealed class ContentProviderTests : IDisposable
         new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 
     [Fact]
-    public async Task Openverse_parses_results_filters_mature_and_skips_animated_filter()
-    {
-        var handler = new StubHandler((_, _) => JsonResponse("""
-        {
-          "results": [
-            {
-              "id": "ov-1",
-              "title": "Iceland Peaks",
-              "url": "http://cdn.example/peaks.jpg",
-              "thumbnail": "https://cdn.example/peaks-thumb.jpg",
-              "creator": "Alice",
-              "license": "by-sa",
-              "license_version": "4.0",
-              "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-              "foreign_landing_url": "https://source.example/ov-1",
-              "width": 1920,
-              "height": 1080,
-              "mature": false
-            },
-            {
-              "id": "ov-mature",
-              "title": "Skip Me",
-              "url": "https://cdn.example/mature.jpg",
-              "mature": true
-            }
-          ]
-        }
-        """));
-
-        using var http = new HttpClient(handler);
-        var provider = new OpenverseProvider(http);
-
-        var animOnly = await provider.SearchAsync(new ContentSearchQuery("peaks", ContentMediaFilter.Animated), TestContext.Current.CancellationToken);
-        Assert.Empty(animOnly.Items);
-        Assert.Empty(handler.Requests);
-
-        var result = await provider.SearchAsync(new ContentSearchQuery("peaks", ContentMediaFilter.All), TestContext.Current.CancellationToken);
-        Assert.Null(result.Warning);
-        var item = Assert.Single(result.Items);
-        Assert.Equal("ov-1", item.Id);
-        Assert.Equal("https://cdn.example/peaks.jpg", item.DownloadUrl);
-        Assert.Equal("CC-BY-SA-4.0", item.License);
-        Assert.Equal("Alice", item.Author);
-        Assert.Equal((1920, 1080), (item.Width, item.Height));
-    }
-
-    [Fact]
-    public async Task Nasa_parses_video_and_resolves_best_https_mp4_from_manifest()
-    {
-        var handler = new StubHandler((req, _) =>
-        {
-            if (req.RequestUri!.AbsolutePath.EndsWith("collection.json", StringComparison.Ordinal))
-            {
-                return JsonResponse("""
-                [
-                  "http://images-assets.nasa.gov/video/neb-1/neb-1~mobile.mp4",
-                  "http://images-assets.nasa.gov/video/neb-1/neb-1~orig.mp4",
-                  "http://images-assets.nasa.gov/video/neb-1/neb-1~large.mp4",
-                  "http://images-assets.nasa.gov/video/neb-1/neb-1~thumb.jpg"
-                ]
-                """);
-            }
-
-            return JsonResponse("""
-            {
-              "collection": {
-                "items": [
-                  {
-                    "href": "http://images-assets.nasa.gov/video/neb-1/collection.json",
-                    "data": [{ "nasa_id": "neb-1", "title": "Trifid Nebula", "media_type": "video", "center": "JPL" }],
-                    "links": [{ "href": "http://images-assets.nasa.gov/video/neb-1/neb-1~thumb.jpg", "rel": "preview", "render": "image" }]
-                  }
-                ]
-              }
-            }
-            """);
-        });
-
-        using var http = new HttpClient(handler);
-        var provider = new NasaMediaProvider(http);
-
-        var result = await provider.SearchAsync(new ContentSearchQuery("nebula", ContentMediaFilter.Animated), TestContext.Current.CancellationToken);
-        var item = Assert.Single(result.Items);
-        Assert.Equal(WallpaperKind.Video, item.Kind);
-        Assert.True(item.IsAnimated);
-        Assert.Equal("Public-Domain", item.License);
-
-        var resolvedUrl = await provider.ResolveDownloadUrlAsync(item, TestContext.Current.CancellationToken);
-        Assert.Equal("https://images-assets.nasa.gov/video/neb-1/neb-1~large.mp4", resolvedUrl);
-    }
-
-    [Fact]
-    public async Task Wikimedia_handles_busy_error_and_strips_html_from_author()
-    {
-        var busyHandler = new StubHandler((_, _) => JsonResponse("""
-        { "error": { "code": "cirrussearch-too-busy-error", "info": "Search is currently too busy." } }
-        """));
-        using (var http = new HttpClient(busyHandler))
-        {
-            var provider = new WikimediaCommonsProvider(http);
-            var res = await provider.SearchAsync(new ContentSearchQuery("aurora"), TestContext.Current.CancellationToken);
-            Assert.Empty(res.Items);
-            Assert.NotNull(res.Warning);
-            Assert.Contains("busy", res.Warning, StringComparison.OrdinalIgnoreCase);
-        }
-
-        var okHandler = new StubHandler((_, _) => JsonResponse("""
-        {
-          "query": {
-            "pages": {
-              "101": {
-                "title": "File:Aurora_Timelapsed.webm",
-                "imageinfo": [{
-                  "url": "https://upload.wikimedia.org/aurora.webm",
-                  "thumburl": "https://upload.wikimedia.org/aurora-thumb.jpg",
-                  "descriptionurl": "https://commons.wikimedia.org/wiki/File:Aurora_Timelapsed.webm",
-                  "width": 1920,
-                  "height": 1080,
-                  "mime": "video/webm",
-                  "extmetadata": {
-                    "Artist": { "value": "<a href=\"https://example\">Bob &amp; Co</a>" },
-                    "LicenseShortName": { "value": "CC BY 4.0" },
-                    "LicenseUrl": { "value": "https://creativecommons.org/licenses/by/4.0" }
-                  }
-                }]
-              }
-            }
-          }
-        }
-        """));
-        using (var http = new HttpClient(okHandler))
-        {
-            var provider = new WikimediaCommonsProvider(http);
-            var res = await provider.SearchAsync(new ContentSearchQuery("aurora", ContentMediaFilter.Animated), TestContext.Current.CancellationToken);
-            var item = Assert.Single(res.Items);
-            Assert.Equal(WallpaperKind.Video, item.Kind);
-            Assert.Equal("Bob & Co", item.Author);
-            Assert.Equal("CC BY 4.0", item.License);
-            Assert.Equal(".webm", item.FileExtension);
-        }
-    }
-
-    [Fact]
     public async Task Aggregator_isolates_provider_failures()
     {
         var okHandler = new StubHandler((_, _) => JsonResponse("""
-        { "results": [{ "id": "ok-1", "title": "Good", "url": "https://cdn.example/good.jpg", "license": "cc0" }] }
+        { "data": [{ "id": "ok-1", "category": "general", "purity": "sfw", "path": "https://w.wallhaven.cc/full/ok.jpg" }] }
         """));
         var failHandler = new StubHandler((_, _) => JsonResponse("oops", HttpStatusCode.InternalServerError));
 
         using var okHttp = new HttpClient(okHandler);
         using var failHttp = new HttpClient(failHandler);
-        var aggregator = new ContentAggregator([new OpenverseProvider(okHttp), new NasaMediaProvider(failHttp)]);
+        var broken = new WorkshopCatalogProvider(failHttp, "https://example.invalid/w.json", Path.Combine(_dir, "no-existe.json"));
+        var aggregator = new ContentAggregator([new WallhavenProvider(okHttp), broken]);
 
         var (items, warnings) = await aggregator.SearchAsync(new ContentSearchQuery("sky"), ct: TestContext.Current.CancellationToken);
         Assert.Single(items);
@@ -205,16 +63,35 @@ public sealed class ContentProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task A_timeout_is_reported_and_does_not_silence_the_search()
+    {
+        // Lo que lanza HttpClient cuando se agota su tiempo de espera.
+        var slow = new StubHandler((_, _) => throw new TaskCanceledException("timeout"));
+        using var http = new HttpClient(slow);
+        var localFile = Path.Combine(_dir, "local.json");
+        await File.WriteAllTextAsync(localFile, """{ "schema": 1, "items": [ { "id": "a", "title": "Local", "author": "x", "category": "c", "kind": "Image", "isAnimated": false, "downloadUrl": "https://example.com/a.jpg", "license": "CC0", "fileExtension": ".jpg" } ] }""", TestContext.Current.CancellationToken);
+        var aggregator = new ContentAggregator([new WorkshopCatalogProvider(http, "https://example.invalid/w.json", localFile), new WallhavenProvider(http)]);
+
+        var (items, warnings) = await aggregator.SearchAsync(new ContentSearchQuery("popular"), ct: TestContext.Current.CancellationToken);
+
+        Assert.Equal("Local", Assert.Single(items).Title);
+        Assert.Equal(2, warnings.Count);
+
+        var (secondPage, _) = await aggregator.SearchAsync(new ContentSearchQuery("popular", Page: 2), "workshop", TestContext.Current.CancellationToken);
+        Assert.Empty(secondPage);
+    }
+
+    [Fact]
     public async Task Downloader_retries_resumes_with_range_saves_attribution_and_deduplicates()
     {
         var fullBytes = Encoding.UTF8.GetBytes("0123456789ABCDEF-wallpaper-bytes");
         var firstItem = new RemoteWallpaper(
-            "id1", "openverse", "Night Sky", WallpaperKind.Image, false,
+            "id1", "wallhaven", "Night Sky", WallpaperKind.Image, false,
             "https://cdn.example/sky.png", null, "https://page.example/1",
             1920, 1080, "Jane", "CC0", "https://creativecommons.org/publicdomain/zero/1.0/", ".png");
 
         // Pre-seed partial file to test HTTP Range resume.
-        var baseName = WallpaperDownloader.SanitizeFileName("openverse-id1-Night Sky");
+        var baseName = WallpaperDownloader.SanitizeFileName("wallhaven-id1-Night Sky");
         var partPath = Path.Combine(_dir, baseName + ".png.part");
         await File.WriteAllBytesAsync(partPath, fullBytes[..10], TestContext.Current.CancellationToken);
 
