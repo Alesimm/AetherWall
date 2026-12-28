@@ -37,7 +37,7 @@ public static class AwpPackage
         var ext = Path.GetExtension(path);
         if (ext.Equals(".html", StringComparison.OrdinalIgnoreCase) || ext.Equals(".htm", StringComparison.OrdinalIgnoreCase))
         {
-            return ResolveLooseHtml(path);
+            return ResolveLooseHtml(path, packagesRoot ?? AppPaths.PackagesDir);
         }
 
         if (ext.Equals(".awp", StringComparison.OrdinalIgnoreCase))
@@ -178,7 +178,7 @@ public static class AwpPackage
         {
             return new(false, null, "El archivo .awp no es un paquete ZIP válido o está dañado.");
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return new(false, null, $"Error al extraer el paquete .awp: {ex.Message}");
         }
@@ -190,7 +190,7 @@ public static class AwpPackage
                 {
                     Directory.Delete(stagingDir, recursive: true);
                 }
-                catch (IOException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
                 }
             }
@@ -248,6 +248,7 @@ public static class AwpPackage
             return new(false, null, $"No se encuentra el archivo de entrada «{manifest.Entry}» dentro del paquete.");
         }
 
+        manifest.Permissions ??= [];
         foreach (var permission in manifest.Permissions)
         {
             if (!WebPermissions.IsValid(permission, out var permErr))
@@ -267,32 +268,89 @@ public static class AwpPackage
             }
         }
 
-        var id = string.IsNullOrWhiteSpace(manifest.Id) ? fallbackId : manifest.Id.Trim();
+        // El id acaba en rutas de disco (datos de WebView2 y logs): solo se acepta si es inofensivo.
+        var id = IsSafeId(manifest.Id?.Trim()) ? manifest.Id!.Trim() : fallbackId;
         return new(true, new ResolvedWebWallpaper(id, rootDir, entryRel.Replace('\\', '/'), previewFull, manifest, contentHash), null);
     }
 
-    private static AwpValidationResult ResolveLooseHtml(string htmlPath)
+    /// <summary>Letras, números, guion y guion bajo; sin nombres reservados de Windows.</summary>
+    public static bool IsSafeId(string? id)
     {
-        var full = Path.GetFullPath(htmlPath);
-        var dir = Path.GetDirectoryName(full);
-        var fileName = Path.GetFileName(full);
-        if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(fileName))
+        if (string.IsNullOrEmpty(id) || id.Length > 64)
+        {
+            return false;
+        }
+
+        foreach (var c in id)
+        {
+            if (!char.IsAsciiLetterOrDigit(c) && c is not ('-' or '_'))
+            {
+                return false;
+            }
+        }
+
+        var upper = id.ToUpperInvariant();
+        return upper is not ("CON" or "PRN" or "AUX" or "NUL")
+            && !(upper.Length == 4 && (upper.StartsWith("COM", StringComparison.Ordinal) || upper.StartsWith("LPT", StringComparison.Ordinal))
+                && char.IsAsciiDigit(upper[3]));
+    }
+
+    /// <summary>Huella SHA-256 del archivo, o null si no se puede leer.</summary>
+    public static string? TryGetContentHash(string path)
+    {
+        try
+        {
+            return ComputeSha256Hex(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Un .html suelto se copia solo a su propia carpeta: así la página no puede leer el resto
+    /// de la carpeta donde estaba (por ejemplo, Descargas). Para usar varios archivos está .awp.
+    /// </summary>
+    private static AwpValidationResult ResolveLooseHtml(string htmlPath, string packagesRoot)
+    {
+        var fileName = Path.GetFileName(htmlPath);
+        if (string.IsNullOrEmpty(fileName))
         {
             return new(false, null, "Ruta de archivo HTML inválida.");
         }
 
-        var hash = ComputeSha256Hex(full);
-        var id = hash[..16];
-        var manifest = new WebManifest
+        try
         {
-            Schema = WebManifest.SupportedSchema,
-            Id = id,
-            Type = "web",
-            Title = Path.GetFileNameWithoutExtension(fileName),
-            Entry = fileName,
-            Permissions = [],
-        };
-        return new(true, new ResolvedWebWallpaper(id, dir, fileName, null, manifest, hash), null);
+            if (new FileInfo(htmlPath).Length > MaxArchiveBytes)
+            {
+                return new(false, null, $"La página supera el límite de {MaxArchiveBytes / (1024 * 1024)} MB.");
+            }
+
+            var bytes = File.ReadAllBytes(htmlPath);
+            var hash = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+            var id = hash[..16];
+            var dir = Path.Combine(packagesRoot, "html-" + id);
+            var copy = Path.Combine(dir, "index.html");
+            Directory.CreateDirectory(dir);
+            if (!File.Exists(copy) || ComputeSha256Hex(copy) != hash)
+            {
+                File.WriteAllBytes(copy, bytes);
+            }
+
+            var manifest = new WebManifest
+            {
+                Id = id,
+                Title = Path.GetFileNameWithoutExtension(fileName),
+                Entry = "index.html",
+                Permissions = [WebPermissions.Audio],
+            };
+            return new(true, new ResolvedWebWallpaper(id, dir, "index.html", null, manifest, hash), null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new(false, null, $"No se puede leer «{fileName}»: {ex.Message}");
+        }
     }
 
     internal static bool TryValidateEntryPath(string? rawPath, out string normalized, out string? error)

@@ -54,6 +54,7 @@ public static class WebHostRunner
     {
         string? id = null, dir = null, entry = null, boundsStr = null, permsStr = null, title = null;
         var muted = true;
+        var paused = false;
         var parentPid = 0;
 
         for (var i = 0; i < args.Length - 1; i++)
@@ -65,13 +66,14 @@ public static class WebHostRunner
                 case "--entry": entry = args[++i]; break;
                 case "--bounds": boundsStr = args[++i]; break;
                 case "--muted": muted = args[++i] != "0"; break;
+                case "--paused": paused = args[++i] != "0"; break;
                 case "--parent-pid": int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out parentPid); break;
                 case "--permissions": permsStr = args[++i]; break;
                 case "--control-title": title = args[++i]; break;
             }
         }
 
-        if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(dir) || string.IsNullOrWhiteSpace(entry)
+        if (!AwpPackage.IsSafeId(id) || string.IsNullOrWhiteSpace(dir) || string.IsNullOrWhiteSpace(entry)
             || string.IsNullOrWhiteSpace(boundsStr) || string.IsNullOrWhiteSpace(title))
         {
             return null;
@@ -93,7 +95,7 @@ public static class WebHostRunner
                 .Where(p => WebPermissions.IsValid(p, out _))
                 .ToList();
 
-        return new WebHostOptions(id, dir, entry, new RectI(left, top, right, bottom), muted, parentPid, perms, title);
+        return new WebHostOptions(id!, dir, entry, new RectI(left, top, right, bottom), muted, paused, parentPid, perms, title);
     }
 
     private sealed record WebHostOptions(
@@ -102,6 +104,7 @@ public static class WebHostRunner
         string Entry,
         RectI Bounds,
         bool Muted,
+        bool Paused,
         int ParentPid,
         IReadOnlyList<string> Permissions,
         string ControlTitle);
@@ -114,8 +117,10 @@ public static class WebHostRunner
         private CoreWebView2Environment? _env;
         private CoreWebView2CompositionController? _controller;
         private nint _hwnd;
-        private bool _paused;
+        private bool _paused = opts.Paused;
         private bool _muted = opts.Muted;
+        // Sin el permiso «audio» la página nunca suena.
+        private readonly bool _audioAllowed = opts.Permissions.Contains(WebPermissions.Audio);
 
         public void Run()
         {
@@ -159,12 +164,13 @@ public static class WebHostRunner
         {
             try
             {
+                var virtualHost = WebSecurityPolicy.VirtualHostFor(opts.Id);
                 var userDataDir = Path.Combine(AppPaths.WebViewCacheDir, opts.Id);
                 Directory.CreateDirectory(userDataDir);
 
                 var envOptions = new CoreWebView2EnvironmentOptions
                 {
-                    AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling",
+                    AdditionalBrowserArguments = WebSecurityPolicy.BuildBrowserArguments(virtualHost, opts.Permissions),
                 };
                 _env = await CoreWebView2Environment.CreateAsync(null, userDataDir, envOptions);
                 _controller = await _env.CreateCoreWebView2CompositionControllerAsync(_hwnd);
@@ -184,7 +190,6 @@ public static class WebHostRunner
                 settings.IsPasswordAutosaveEnabled = false;
                 settings.IsScriptEnabled = true;
 
-                var virtualHost = WebSecurityPolicy.VirtualHostFor(opts.Id);
                 webView.SetVirtualHostNameToFolderMapping(virtualHost, opts.RootDir, CoreWebView2HostResourceAccessKind.DenyCors);
 
                 webView.NavigationStarting += (_, e) =>
@@ -212,7 +217,7 @@ public static class WebHostRunner
                     }
                 };
 
-                webView.IsMuted = _muted;
+                webView.IsMuted = _muted || !_audioAllowed;
                 var startUrl = $"https://{virtualHost}/{opts.Entry.TrimStart('/')}";
                 webView.Navigate(startUrl);
                 Log.Info($"WebHost navigated to {startUrl}");
@@ -273,7 +278,7 @@ public static class WebHostRunner
                     _muted = wParam != 0;
                     if (_controller is not null)
                     {
-                        _controller.CoreWebView2.IsMuted = _muted;
+                        _controller.CoreWebView2.IsMuted = _muted || !_audioAllowed;
                     }
 
                     return 0;

@@ -336,8 +336,9 @@ internal sealed unsafe class EngineApp
             if (File.Exists(path))
             {
                 var fit = _state.GetFit(monitor.Id);
-                var webApproved = kind != WallpaperKind.Web || _state.ApprovedWebWallpapers.Contains(path);
-                wanted[monitor.Id] = new WallpaperRequest(monitor, path, kind, fit, preset.GifCacheBudgetBytes, webApproved, preset.ShaderTargetFps);
+                var hash = kind == WallpaperKind.Web ? AwpPackage.TryGetContentHash(path) : null;
+                var webApproved = kind != WallpaperKind.Web || _state.IsWebApproved(path, hash);
+                wanted[monitor.Id] = new WallpaperRequest(monitor, path, kind, fit, preset.GifCacheBudgetBytes, webApproved, preset.ShaderTargetFps, hash);
             }
             else
             {
@@ -353,6 +354,7 @@ internal sealed unsafe class EngineApp
                 || request.Fit != window.Request.Fit
                 || request.GifCacheBudgetBytes != window.Request.GifCacheBudgetBytes
                 || request.WebApproved != window.Request.WebApproved
+                || request.ContentHash != window.Request.ContentHash
                 || request.ShaderTargetFps != window.Request.ShaderTargetFps
                 || request.Monitor.Bounds != window.Request.Monitor.Bounds
                 || !window.IsAlive)

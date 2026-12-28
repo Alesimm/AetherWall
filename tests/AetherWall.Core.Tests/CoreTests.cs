@@ -822,6 +822,86 @@ public sealed class WebWallpaperSecurityTests : IDisposable
     }
 }
 
+public sealed class WebHardeningTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "aetherwall-hard-" + Guid.NewGuid().ToString("N"));
+
+    public WebHardeningTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    [Theory]
+    [InlineData("starfield", true)]
+    [InlineData("demo_01-b", true)]
+    [InlineData("..", false)]
+    [InlineData("../../x", false)]
+    [InlineData("C:\\temp\\x", false)]
+    [InlineData("con", false)]
+    [InlineData("LPT1", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void Only_harmless_ids_are_accepted(string? id, bool expected) => Assert.Equal(expected, AwpPackage.IsSafeId(id));
+
+    [Fact]
+    public void A_package_with_a_traversal_id_falls_back_to_its_hash()
+    {
+        var path = Path.Combine(_dir, "bad.awp");
+        using (var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            foreach (var (name, text) in new[] { ("aetherwall.json", """{"Schema":1,"Id":"..\\..\\evil","Type":"web","Entry":"index.html","Permissions":null}"""), ("index.html", "<html></html>") })
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                writer.Write(text);
+            }
+        }
+
+        var result = AwpPackage.Resolve(path, Path.Combine(_dir, "packages"));
+
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal(result.Package!.ContentHash[..16], result.Package.Id);
+    }
+
+    [Fact]
+    public void A_loose_html_file_is_isolated_from_its_folder()
+    {
+        var html = Path.Combine(_dir, "page.html");
+        File.WriteAllText(html, "<html>hola</html>");
+        File.WriteAllText(Path.Combine(_dir, "secreto.txt"), "privado");
+
+        var result = AwpPackage.Resolve(html, Path.Combine(_dir, "packages"));
+
+        Assert.True(result.Ok, result.Error);
+        Assert.Equal("index.html", Assert.Single(Directory.GetFiles(result.Package!.RootDir).Select(Path.GetFileName)));
+        Assert.Equal([WebPermissions.Audio], result.Package.Manifest.Permissions);
+    }
+
+    [Fact]
+    public void Approval_stops_counting_when_the_file_changes()
+    {
+        var html = Path.Combine(_dir, "page.html");
+        File.WriteAllText(html, "uno");
+        var state = new AppState();
+        state.ApprovedWebWallpapers.Add(html); // formato antiguo: ya no basta
+        Assert.False(state.IsWebApproved(html, AwpPackage.TryGetContentHash(html)));
+
+        state.ApproveWeb(html, AwpPackage.TryGetContentHash(html)!);
+        Assert.True(state.IsWebApproved(html, AwpPackage.TryGetContentHash(html)));
+        Assert.Single(state.ApprovedWebWallpapers);
+
+        File.WriteAllText(html, "dos");
+        Assert.False(state.IsWebApproved(html, AwpPackage.TryGetContentHash(html)));
+    }
+
+    [Fact]
+    public void Chromium_resolves_only_the_virtual_origin_and_approved_hosts()
+    {
+        var args = WebSecurityPolicy.BuildBrowserArguments("demo.wallpaper.aetherwall.local", ["audio", "network:https://api.example.com"]);
+
+        Assert.Contains("--host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE demo.wallpaper.aetherwall.local , EXCLUDE api.example.com\"", args);
+        Assert.Contains("disable_non_proxied_udp", args);
+    }
+}
+
 public sealed class UpdateConfigTests
 {
     [Fact]

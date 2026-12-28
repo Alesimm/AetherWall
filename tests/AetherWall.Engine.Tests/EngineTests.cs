@@ -402,6 +402,31 @@ public sealed class AutostartTests : IDisposable
     }
 }
 
+public sealed class WindowFinderTests
+{
+    [Fact]
+    public void Finds_a_window_after_it_becomes_a_child()
+    {
+        var title = "AetherWall.Test." + Guid.NewGuid().ToString("N");
+        var parent = WindowClass.Create(title + ".parent", 0, 0x80000000, 0, 0, 10, 10, (_, _, _, _) => null);
+        var child = WindowClass.Create(title, 0, 0x80000000, 0, 0, 10, 10, (_, _, _, _) => null);
+        try
+        {
+            Assert.Equal(child, WindowFinder.FindByTitle(title));
+            Interop.Native.SetWindowLongPtr(child, Interop.Native.GWL_STYLE, unchecked((nint)Interop.Native.WS_CHILD));
+            Interop.Native.SetParent(child, parent);
+
+            Assert.Equal(0, Interop.Native.FindWindowW(null, title));
+            Assert.Equal(child, WindowFinder.FindByTitle(title));
+        }
+        finally
+        {
+            WindowClass.Destroy(child);
+            WindowClass.Destroy(parent);
+        }
+    }
+}
+
 public sealed class MonitorTests
 {
     [Fact]

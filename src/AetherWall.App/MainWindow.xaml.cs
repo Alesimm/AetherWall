@@ -726,7 +726,7 @@ public sealed partial class MainWindow : Window, IDisposable
                 return;
             }
 
-            if (!_state.ApprovedWebWallpapers.Contains(item.Path))
+            if (!_state.IsWebApproved(item.Path, resolved.Package.ContentHash))
             {
                 var approved = await PromptWebApprovalAsync(resolved.Package);
                 if (!approved)
@@ -734,7 +734,7 @@ public sealed partial class MainWindow : Window, IDisposable
                     return;
                 }
 
-                _state.ApprovedWebWallpapers.Add(item.Path);
+                _state.ApproveWeb(item.Path, resolved.Package.ContentHash);
             }
         }
 

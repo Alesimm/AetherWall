@@ -144,7 +144,10 @@ public sealed class AppState
 
     public PerformanceProfile Profile { get; set; } = PerformanceProfile.Balanced;
 
-    /// <summary>Web wallpaper paths explicitly approved by the user before execution (docs/SECURITY.md).</summary>
+    /// <summary>
+    /// Fondos web aprobados por el usuario (docs/SECURITY.md). Cada entrada une la huella del contenido
+    /// con la ruta: si el archivo cambia, hay que volver a aprobarlo.
+    /// </summary>
     public HashSet<string> ApprovedWebWallpapers
     {
         get;
@@ -154,6 +157,17 @@ public sealed class AppState
     /// <summary>Schema 1 only. Read to migrate, never written again.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? PauseOnFullscreen { get; set; }
+
+    public bool IsWebApproved(string path, string? contentHash) =>
+        contentHash is not null && ApprovedWebWallpapers.Contains(contentHash + "|" + path);
+
+    public void ApproveWeb(string path, string contentHash)
+    {
+        // Las aprobaciones anteriores de la misma ruta dejan de valer.
+        ApprovedWebWallpapers.RemoveWhere(e => e.EndsWith("|" + path, StringComparison.OrdinalIgnoreCase)
+            || e.Equals(path, StringComparison.OrdinalIgnoreCase));
+        ApprovedWebWallpapers.Add(contentHash + "|" + path);
+    }
 
     public FitMode GetFit(string monitorId) =>
         MonitorOverrides.TryGetValue(monitorId, out var o) && o.Fit is { } fit ? fit : Fit;
