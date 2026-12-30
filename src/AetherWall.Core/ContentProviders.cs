@@ -131,6 +131,12 @@ public sealed class WorkshopCatalogProvider(
 
     public async Task<ContentSearchResult> SearchAsync(ContentSearchQuery query, CancellationToken ct = default)
     {
+        // El catálogo cabe entero en la primera página.
+        if (query.Page > 1)
+        {
+            return new ContentSearchResult(Id, []);
+        }
+
         WorkshopCatalog? catalog = null;
         string? warning = null;
 
@@ -170,12 +176,6 @@ public sealed class WorkshopCatalogProvider(
             return new ContentSearchResult(Id, [], warning ?? "No se pudo cargar el catálogo Workshop.");
         }
 
-        // El catálogo cabe entero en la primera página.
-        if (query.Page > 1)
-        {
-            return new ContentSearchResult(Id, []);
-        }
-
         var term = query.Query.Trim();
         var isBrowseAll = term.Length == 0 || term.Equals("popular", StringComparison.OrdinalIgnoreCase);
 
@@ -192,7 +192,7 @@ public sealed class WorkshopCatalogProvider(
                 continue;
             }
 
-            if (!isBrowseAll && !MatchesTerm(entry, term))
+            if (!isBrowseAll && !MatchesTerm(entry, term) && !MatchesTerm(entry, DiscoverTerms.ToEnglish(term)))
             {
                 continue;
             }
@@ -305,21 +305,20 @@ public sealed class WallhavenProvider(HttpClient http, string? apiKey = null) : 
 
     internal static (string Categories, string Query, string Sorting) MapQuery(string rawTerm)
     {
-        if (string.IsNullOrWhiteSpace(rawTerm) || rawTerm.Equals("popular", StringComparison.OrdinalIgnoreCase))
+        var term = DiscoverTerms.ToEnglish(rawTerm); // Wallhaven etiqueta en inglés
+        return term.ToLowerInvariant() switch
         {
-            return ("110", string.Empty, "toplist");
-        }
-
-        return rawTerm.ToLowerInvariant() switch
-        {
+            "" => ("110", string.Empty, "toplist"),
             "anime" => ("010", string.Empty, "toplist"),
-            "autos" or "cars" or "car" => ("100", "car", "toplist"),
+            "cars" => ("100", "car", "toplist"),
             "retro" or "synthwave" or "vaporwave" => ("110", "retro synthwave", "toplist"),
+            "games" => ("110", "video games", "toplist"),
+            "fantasy" => ("110", "fantasy art", "toplist"),
             "cyberpunk" => ("110", "cyberpunk", "toplist"),
-            "espacio" or "space" => ("100", "space galaxy", "toplist"),
-            "minimal" or "minimalista" => ("100", "minimalism dark", "toplist"),
-            "paisajes" or "naturaleza" or "nature" or "landscape" => ("100", "landscape nature", "toplist"),
-            _ => ("110", rawTerm, "relevance"),
+            "space" => ("100", "space galaxy", "toplist"),
+            "minimal" => ("100", "minimalism dark", "toplist"),
+            "nature" => ("100", "landscape nature", "toplist"),
+            _ => ("110", term, "relevance"),
         };
     }
 

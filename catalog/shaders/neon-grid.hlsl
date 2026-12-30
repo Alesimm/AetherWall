@@ -1,4 +1,5 @@
 // Neon Grid — rejilla en perspectiva estilo retro; el ratón mueve el horizonte.
+// Etiquetas: retro, cyberpunk, cars, games
 
 cbuffer AetherParams : register(b0)
 {

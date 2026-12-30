@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 
 namespace AetherWall.Core;
@@ -120,7 +121,32 @@ public static class UpdateConfig
             return false;
         }
 
-        return string.Compare(cPre, curPre, StringComparison.OrdinalIgnoreCase) > 0;
+        return ComparePrerelease(cPre, curPre) > 0;
+    }
+
+    /// <summary>Regla de SemVer: se compara parte a parte y los números como números (alpha.10 va después de alpha.9).</summary>
+    private static int ComparePrerelease(string a, string b)
+    {
+        var left = a.Split('.');
+        var right = b.Split('.');
+        for (var i = 0; i < Math.Min(left.Length, right.Length); i++)
+        {
+            var leftIsNumber = ulong.TryParse(left[i], NumberStyles.None, CultureInfo.InvariantCulture, out var x);
+            var rightIsNumber = ulong.TryParse(right[i], NumberStyles.None, CultureInfo.InvariantCulture, out var y);
+            var order = (leftIsNumber, rightIsNumber) switch
+            {
+                (true, true) => x.CompareTo(y),
+                (true, false) => -1,
+                (false, true) => 1,
+                _ => string.Compare(left[i], right[i], StringComparison.OrdinalIgnoreCase),
+            };
+            if (order != 0)
+            {
+                return order;
+            }
+        }
+
+        return left.Length.CompareTo(right.Length);
     }
 
     private static bool TryParseSemVer(string? raw, out int major, out int minor, out int patch, out string prerelease)

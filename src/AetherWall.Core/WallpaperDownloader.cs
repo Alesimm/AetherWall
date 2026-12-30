@@ -22,10 +22,12 @@ public sealed record DownloadResult(
 /// Streaming wallpaper downloader with progress reporting, cancellation, HTTP Range resume (.part files),
 /// bounded retries on transient failures, SHA-256 deduplication, and saved SPDX license/attribution sidecars.
 /// </summary>
-public sealed class WallpaperDownloader(HttpClient http, string? downloadDir = null)
+/// <param name="stallTimeout">Tiempo máximo sin recibir ni un byte; el límite de HttpClient solo cubre las cabeceras.</param>
+public sealed class WallpaperDownloader(HttpClient http, string? downloadDir = null, TimeSpan? stallTimeout = null)
 {
     private const int DefaultMaxRetries = 3;
     private const int BufferSize = 81920;
+    private readonly TimeSpan _stallTimeout = stallTimeout ?? TimeSpan.FromSeconds(30);
 
     public string DownloadDirectory { get; } = downloadDir ?? AppPaths.DownloadsDir;
 
@@ -76,10 +78,6 @@ public sealed class WallpaperDownloader(HttpClient http, string? downloadDir = n
                 await DownloadWithResumeAsync(url, partPath, progress, ct).ConfigureAwait(false);
                 break;
             }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
             catch (Exception ex) when (IsTransient(ex) && attempts < Math.Max(1, maxRetries))
             {
                 var delay = TimeSpan.FromMilliseconds(250 * Math.Pow(2, attempts - 1));
@@ -122,6 +120,28 @@ public sealed class WallpaperDownloader(HttpClient http, string? downloadDir = n
         IProgress<DownloadProgress>? progress,
         CancellationToken ct)
     {
+        try
+        {
+            if (!await TryDownloadAsync(url, partPath, progress, ct).ConfigureAwait(false))
+            {
+                // Lo que había a medias no corresponde al archivo del servidor: se empieza de cero.
+                File.Delete(partPath);
+                await TryDownloadAsync(url, partPath, progress, ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new IOException("El servidor dejó de responder.");
+        }
+    }
+
+    /// <summary>Descarga o reanuda. Devuelve false si el archivo a medias no se puede continuar.</summary>
+    private async Task<bool> TryDownloadAsync(
+        string url,
+        string partPath,
+        IProgress<DownloadProgress>? progress,
+        CancellationToken ct)
+    {
         var existingBytes = File.Exists(partPath) ? new FileInfo(partPath).Length : 0L;
 
         using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -133,8 +153,8 @@ public sealed class WallpaperDownloader(HttpClient http, string? downloadDir = n
         using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable && existingBytes > 0)
         {
-            // Local .part file is already complete or larger than server file; verify/finish cleanly.
-            return;
+            // Solo vale si mide exactamente lo mismo que el archivo del servidor.
+            return response.Content.Headers.ContentRange?.Length == existingBytes;
         }
 
         if ((int)response.StatusCode >= 500 || response.StatusCode == HttpStatusCode.TooManyRequests)
@@ -143,6 +163,16 @@ public sealed class WallpaperDownloader(HttpClient http, string? downloadDir = n
         }
 
         response.EnsureSuccessStatusCode();
+        if (string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("El servidor devolvió una página web en lugar del fondo.");
+        }
+
+        if (response.StatusCode == HttpStatusCode.PartialContent
+            && response.Content.Headers.ContentRange?.From is { } from && from != existingBytes)
+        {
+            return false;
+        }
 
         var resumed = response.StatusCode == HttpStatusCode.PartialContent && existingBytes > 0;
         var mode = resumed ? FileMode.Append : FileMode.Create;
@@ -150,12 +180,14 @@ public sealed class WallpaperDownloader(HttpClient http, string? downloadDir = n
         long? total = response.Content.Headers.ContentRange?.Length
             ?? (response.Content.Headers.ContentLength is { } len ? received + len : null);
 
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
         await using var source = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
         await using var destination = new FileStream(partPath, mode, FileAccess.Write, FileShare.None, BufferSize, useAsync: true);
         var buffer = new byte[BufferSize];
         while (true)
         {
-            var read = await source.ReadAsync(buffer, ct).ConfigureAwait(false);
+            stall.CancelAfter(_stallTimeout);
+            var read = await source.ReadAsync(buffer, stall.Token).ConfigureAwait(false);
             if (read == 0)
             {
                 break;
@@ -167,6 +199,7 @@ public sealed class WallpaperDownloader(HttpClient http, string? downloadDir = n
         }
 
         await destination.FlushAsync(ct).ConfigureAwait(false);
+        return true;
     }
 
     private async Task<string?> FindExistingByHashAsync(string sha256, string excludePath, CancellationToken ct)

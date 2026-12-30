@@ -1,4 +1,5 @@
 // Aurora Waves — shader HLSL nativo para AetherWall (M7)
+// Etiquetas: nature, space, minimal
 // Responde suavemente a la posición del ratón usando cbuffer AetherParams.
 
 cbuffer AetherParams : register(b0)

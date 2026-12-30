@@ -23,7 +23,9 @@ public static class WebHostRunner
     internal const uint PauseMessage = Native.WM_APP + 30;
     internal const uint MuteMessage = Native.WM_APP + 31;
     internal const uint CloseMessage = Native.WM_APP + 32;
-    private const nuint WatchdogTimer = 91;
+    private const uint RevealedMessage = Native.WM_APP + 33;
+    private const nuint WatchdogTimer = 91, RevealTimer = 93;
+    private const uint RevealTimeoutMs = 8000;
 
     public static int Run(string[] args)
     {
@@ -56,6 +58,7 @@ public static class WebHostRunner
         var muted = true;
         var paused = false;
         var parentPid = 0;
+        var transitionMs = 0;
 
         for (var i = 0; i < args.Length - 1; i++)
         {
@@ -68,6 +71,7 @@ public static class WebHostRunner
                 case "--muted": muted = args[++i] != "0"; break;
                 case "--paused": paused = args[++i] != "0"; break;
                 case "--parent-pid": int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out parentPid); break;
+                case "--transition": int.TryParse(args[++i], NumberStyles.Integer, CultureInfo.InvariantCulture, out transitionMs); break;
                 case "--permissions": permsStr = args[++i]; break;
                 case "--control-title": title = args[++i]; break;
             }
@@ -95,7 +99,8 @@ public static class WebHostRunner
                 .Where(p => WebPermissions.IsValid(p, out _))
                 .ToList();
 
-        return new WebHostOptions(id!, dir, entry, new RectI(left, top, right, bottom), muted, paused, parentPid, perms, title);
+        return new WebHostOptions(id!, dir, entry, new RectI(left, top, right, bottom), muted, paused, parentPid, perms, title,
+            TimeSpan.FromMilliseconds(Math.Clamp(transitionMs, 0, AppState.MaxTransitionMs)));
     }
 
     private sealed record WebHostOptions(
@@ -107,7 +112,8 @@ public static class WebHostRunner
         bool Paused,
         int ParentPid,
         IReadOnlyList<string> Permissions,
-        string ControlTitle);
+        string ControlTitle,
+        TimeSpan Transition);
 
     private sealed class WebHostInstance(WebHostOptions opts)
     {
@@ -117,6 +123,7 @@ public static class WebHostRunner
         private CoreWebView2Environment? _env;
         private CoreWebView2CompositionController? _controller;
         private nint _hwnd;
+        private WindowFade? _fade;
         private bool _paused = opts.Paused;
         private bool _muted = opts.Muted;
         // Sin el permiso «audio» la página nunca suena.
@@ -142,6 +149,7 @@ public static class WebHostRunner
             _desktop.Adopt(_hwnd, b);
 
             Native.SetTimer(_hwnd, WatchdogTimer, 2000, 0);
+            Native.SetTimer(_hwnd, RevealTimer, RevealTimeoutMs, 0); // una página que no termina de cargar también se enseña
             _ = InitializeWebViewAsync();
 
             while (Native.GetMessageW(out var msg, 0, 0, 0) > 0)
@@ -151,6 +159,7 @@ public static class WebHostRunner
             }
 
             Native.KillTimer(_hwnd, WatchdogTimer);
+            _fade?.Dispose();
             _controller?.Close();
             _controller = null;
             _visuals.Dispose();
@@ -202,6 +211,7 @@ public static class WebHostRunner
                     }
                 };
 
+                webView.NavigationCompleted += (_, _) => Reveal();
                 webView.NewWindowRequested += (_, e) => e.Handled = true;
                 webView.PermissionRequested += (_, e) => e.State = CoreWebView2PermissionState.Deny;
                 webView.DownloadStarting += (_, e) => e.Cancel = true;
@@ -232,6 +242,12 @@ public static class WebHostRunner
                 Log.Error("WebHost WebView2 initialization failed", ex);
                 Native.PostQuitMessage(1);
             }
+        }
+
+        private void Reveal()
+        {
+            Native.KillTimer(_hwnd, RevealTimer);
+            _fade ??= new WindowFade(_hwnd, _paused ? TimeSpan.Zero : opts.Transition, RevealedMessage);
         }
 
         private async Task ApplyPauseAsync(bool paused)
@@ -286,6 +302,10 @@ public static class WebHostRunner
                 case CloseMessage:
                 case Native.WM_DESTROY:
                     Native.PostQuitMessage(0);
+                    return 0;
+
+                case Native.WM_TIMER when wParam == RevealTimer:
+                    Reveal();
                     return 0;
 
                 case Native.WM_TIMER when wParam == WatchdogTimer:

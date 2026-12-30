@@ -18,6 +18,8 @@ public sealed partial class RemoteWallpaperItem(RemoteWallpaper remote) : INotif
     {
         "workshop" => "Workshop",
         "wallhaven" => "Wallhaven",
+        "pixabay" => "Pixabay",
+        "included" => "Incluido con AetherWall",
         _ => Remote.ProviderId,
     };
 
@@ -93,6 +95,7 @@ public sealed partial class RemoteWallpaperItem(RemoteWallpaper remote) : INotif
             {
                 field = value;
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ActionLabel)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ActionName)));
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DownloadPercent)));
             }
         }
@@ -106,7 +109,13 @@ public sealed partial class RemoteWallpaperItem(RemoteWallpaper remote) : INotif
         ? (DownloadPercent > 0 ? $"Cancelar ({DownloadPercent}%)" : "Cancelar")
         : (IsDownloaded ? "Aplicar" : "Descargar");
 
+    /// <summary>Lo que lee un lector de pantalla en el botón: solo «Descargar» no dice qué se descarga.</summary>
+    public string ActionName => $"{ActionLabel}: {Title}";
+
     internal CancellationTokenSource? DownloadCts { get; set; }
+
+    /// <summary>What screen readers announce for the card.</summary>
+    public override string ToString() => $"{Title}, {KindLabel}, {ProviderLabel}";
 
     private void NotifyDownloadState()
     {
@@ -114,5 +123,6 @@ public sealed partial class RemoteWallpaperItem(RemoteWallpaper remote) : INotif
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsDownloaded)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ProgressVisibility)));
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ActionLabel)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ActionName)));
     }
 }

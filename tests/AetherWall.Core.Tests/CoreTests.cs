@@ -282,6 +282,20 @@ public sealed class StoreTests : IDisposable
     }
 
     [Fact]
+    public void Transition_is_smooth_by_default_also_for_older_files_and_can_be_turned_off()
+    {
+        var path = Path.Combine(_dir, "state.json");
+        File.WriteAllText(path, "{ \"Schema\": 3 }");
+        var store = Stores.State(path);
+        var state = store.Load();
+        Assert.Equal(1000, state.TransitionMs);
+
+        state.TransitionMs = 0;
+        store.Save(state);
+        Assert.Equal(0, store.Load().TransitionMs);
+    }
+
+    [Fact]
     public void Settings_round_trip()
     {
         var store = Stores.State(Path.Combine(_dir, "state.json"));
@@ -344,6 +358,38 @@ public sealed class StoreTests : IDisposable
         var state = Stores.State(path).Load();
         Assert.Empty(state.Assignments);
         Assert.True(File.Exists(path + ".corrupt"));
+    }
+
+    [Fact]
+    public async Task Load_waits_for_a_file_that_is_busy_for_a_moment()
+    {
+        var path = Path.Combine(_dir, "ocupado.json");
+        var store = Stores.State(path);
+        store.Save(new AppState { Volume = 71 });
+        var busy = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        var release = Task.Run(async () =>
+        {
+            await Task.Delay(50);
+            await busy.DisposeAsync();
+        }, TestContext.Current.CancellationToken);
+
+        Assert.Equal(71, store.Load().Volume);
+        await release;
+    }
+
+    [Fact]
+    public void A_failed_save_keeps_the_old_file_and_leaves_no_leftovers()
+    {
+        var path = Path.Combine(_dir, "bloqueado.json");
+        var store = Stores.State(path);
+        store.Save(new AppState { Volume = 12 });
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            Assert.ThrowsAny<Exception>(() => store.Save(new AppState { Volume = 99 }));
+        }
+
+        Assert.Equal(12, store.Load().Volume);
+        Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
     }
 
     [Fact]
@@ -766,6 +812,18 @@ public sealed class WebWallpaperSecurityTests : IDisposable
     }
 
     [Fact]
+    public void A_package_in_use_by_another_program_is_reported_instead_of_throwing()
+    {
+        var awp = CreateAwp("ocupado.awp", ("index.html", Utf8("<html></html>"), 0));
+        using var busy = new FileStream(awp, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var result = AwpPackage.ExtractAndValidate(awp, Path.Combine(_dir, "packages"));
+
+        Assert.False(result.Ok);
+        Assert.False(string.IsNullOrWhiteSpace(result.Error));
+    }
+
+    [Fact]
     public void Symlink_entry_inside_awp_is_rejected()
     {
         var manifest = """{"Schema":1,"Type":"web","Entry":"index.html"}""";
@@ -988,6 +1046,22 @@ public sealed class SlideshowTests : IDisposable
     }
 
     [Fact]
+    public void A_deleted_collection_does_not_stop_the_rotation()
+    {
+        var library = new Library(new SqliteLibraryStore(Path.Combine(_dir, "library.db")));
+        var a = library.Add(Touch("a.png"), out _)!;
+        library.Add(Touch("b.png"), out _);
+        var collection = library.CreateCollection("Anime")!;
+        library.AddToCollection(collection.Id, a.Id);
+        var state = new AppState { SlideshowSource = collection.Id };
+        Assert.Equal(a.Path, Assert.Single(Slideshow.Candidates(library, state)));
+
+        library.DeleteCollection(collection.Id);
+
+        Assert.Equal(2, Slideshow.Candidates(library, state).Count);
+    }
+
+    [Fact]
     public void Screens_showing_the_same_wallpaper_stay_together()
     {
         var state = new AppState { SlideshowShuffle = true };
@@ -1107,6 +1181,9 @@ public sealed class UpdateConfigTests
     [InlineData("v0.1.0-alpha", "v0.1.0-alpha", false)]
     [InlineData("v0.1.0-alpha", "v0.2.0-alpha", false)]
     [InlineData("v0.2.0-alpha", "v0.2.0", false)]
+    [InlineData("v1.0.0-alpha.10", "1.0.0-alpha.9", true)]
+    [InlineData("v1.0.0-alpha.9", "1.0.0-alpha.10", false)]
+    [InlineData("v1.0.0-beta", "1.0.0-alpha.3", true)]
     public void Compares_semver_tags_correctly(string candidate, string current, bool expectedNewer)
     {
         Assert.Equal(expectedNewer, UpdateConfig.IsNewerVersion(candidate, current));

@@ -158,6 +158,121 @@ public sealed class ContentProviderTests : IDisposable
         Assert.Null(downloader.FindDownloaded(firstItem with { Id = "nunca-descargado" }));
     }
 
+    private static RemoteWallpaper Video(string id) => new(
+        id, "workshop", "Clip", WallpaperKind.Video, true, "https://cdn.example/clip.mp4", null, null,
+        1920, 1080, "Ana", "CC0", null, ".mp4");
+
+    private string PartFor(RemoteWallpaper item) =>
+        Path.Combine(_dir, WallpaperDownloader.SanitizeFileName($"{item.ProviderId}-{item.Id}-{item.Title}") + ".mp4.part");
+
+    [Fact]
+    public async Task A_partial_file_that_does_not_match_the_server_is_downloaded_again()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var good = Encoding.UTF8.GetBytes("contenido-bueno");
+        var item = Video("viejo");
+        await File.WriteAllBytesAsync(PartFor(item), new byte[40], ct); // más largo que el archivo real
+        using var http = new HttpClient(new StubHandler((req, _) =>
+        {
+            if (req.Headers.Range is null)
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(good) };
+            }
+
+            var refused = new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable) { Content = new ByteArrayContent([]) };
+            refused.Content.Headers.ContentRange = new ContentRangeHeaderValue(good.Length);
+            return refused;
+        }));
+
+        var result = await new WallpaperDownloader(http, _dir).DownloadAsync(item, ct: ct);
+
+        Assert.Equal(good, await File.ReadAllBytesAsync(result.FilePath, ct));
+    }
+
+    [Fact]
+    public async Task A_partial_file_that_was_already_complete_is_kept()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var good = Encoding.UTF8.GetBytes("contenido-completo");
+        var item = Video("completo");
+        await File.WriteAllBytesAsync(PartFor(item), good, ct);
+        var handler = new StubHandler((_, _) =>
+        {
+            var refused = new HttpResponseMessage(HttpStatusCode.RequestedRangeNotSatisfiable) { Content = new ByteArrayContent([]) };
+            refused.Content.Headers.ContentRange = new ContentRangeHeaderValue(good.Length);
+            return refused;
+        });
+        using var http = new HttpClient(handler);
+
+        var result = await new WallpaperDownloader(http, _dir).DownloadAsync(item, ct: ct);
+
+        Assert.Equal(good, await File.ReadAllBytesAsync(result.FilePath, ct));
+        Assert.Single(handler.Requests);
+    }
+
+    [Fact]
+    public async Task A_web_page_is_never_saved_as_a_wallpaper()
+    {
+        using var http = new HttpClient(new StubHandler((_, _) =>
+            new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>Inicia sesión</html>", Encoding.UTF8, "text/html") }));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            new WallpaperDownloader(http, _dir).DownloadAsync(Video("pagina"), ct: TestContext.Current.CancellationToken));
+        Assert.Empty(Directory.GetFiles(_dir));
+    }
+
+    /// <summary>Un servidor que manda unos bytes y se queda callado sin cerrar la conexión.</summary>
+    private sealed class SilentStream(byte[] first) : MemoryStream(first)
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            var read = await base.ReadAsync(buffer, cancellationToken);
+            if (read == 0)
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            return read;
+        }
+    }
+
+    [Fact]
+    public async Task A_stalled_download_is_resumed_instead_of_hanging()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var all = Encoding.UTF8.GetBytes("primera-parte|segunda-parte");
+        using var http = new HttpClient(new StubHandler((req, call) =>
+        {
+            if (call == 1)
+            {
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new SilentStream(all[..14])) };
+            }
+
+            var from = (int)req.Headers.Range!.Ranges.First().From!.Value;
+            var rest = new HttpResponseMessage(HttpStatusCode.PartialContent) { Content = new ByteArrayContent(all[from..]) };
+            rest.Content.Headers.ContentRange = new ContentRangeHeaderValue(from, all.Length - 1, all.Length);
+            return rest;
+        }));
+
+        var result = await new WallpaperDownloader(http, _dir, TimeSpan.FromMilliseconds(200)).DownloadAsync(Video("lento"), ct: ct);
+
+        Assert.Equal(all, await File.ReadAllBytesAsync(result.FilePath, ct));
+    }
+
+    [Fact]
+    public async Task Cancelling_a_download_is_not_treated_as_a_server_failure()
+    {
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var handler = new StubHandler((_, _) => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new SilentStream([1, 2, 3])) });
+        using var http = new HttpClient(handler);
+        var download = new WallpaperDownloader(http, _dir).DownloadAsync(Video("cancelado"), ct: cts.Token);
+
+        cts.CancelAfter(100);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => download);
+        Assert.Single(handler.Requests);
+    }
+
     [Fact]
     public void Sanitize_filename_removes_traversal_and_invalid_chars()
     {
@@ -284,6 +399,147 @@ public sealed class ContentProviderTests : IDisposable
         Assert.Equal("ws-img-1", car.Id);
     }
 
+    [Theory]
+    [InlineData("MotionBGs", "Nissan GT-R", "https://motionbgs.com/search?q=Nissan%20GT-R")]
+    [InlineData("DesktopHut", "autos", "https://www.desktophut.com/search/cars")]
+    [InlineData("MoeWalls", "popular", "https://moewalls.com/")]
+    [InlineData("MyLiveWallpapers", "anime", "https://mylivewallpapers.com/")]
+    [InlineData("Pixabay", "a/../b?x=1&y", "https://pixabay.com/videos/search/a%2F..%2Fb%3Fx%3D1%26y/")]
+    public void External_sites_open_the_search_with_the_typed_text(string site, string term, string expected) =>
+        Assert.Equal(expected, ExternalSites.All.Single(s => s.Name == site).BuildUrl(term));
+
+    [Fact]
+    public void Every_external_site_is_https()
+    {
+        Assert.All(ExternalSites.All, s =>
+        {
+            Assert.StartsWith("https://", s.BuildUrl(null), StringComparison.Ordinal);
+            Assert.StartsWith(new Uri(s.HomeUrl).GetLeftPart(UriPartial.Authority), s.BuildUrl("anime"), StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
+    [InlineData("autos", "night-drive")]
+    [InlineData("anime", "sakura-breeze")]
+    [InlineData("espacio", "nebula-drift")]
+    [InlineData("juegos", "pixel-hills")]
+    [InlineData("Neon Rain", "neon-rain")]
+    public async Task Included_shaders_are_found_by_category_or_name(string term, string expected)
+    {
+        var provider = new BuiltInShaderProvider(ShadersFolder());
+        var result = await provider.SearchAsync(new ContentSearchQuery(term), TestContext.Current.CancellationToken);
+
+        Assert.Contains(result.Items, i => i.Id == expected && i.Kind == WallpaperKind.Shader && File.Exists(i.DownloadUrl));
+        Assert.True(result.Items.Count < Directory.GetFiles(ShadersFolder()).Length);
+    }
+
+    [Fact]
+    public async Task Included_shaders_all_have_name_and_tags_and_hide_from_images()
+    {
+        var provider = new BuiltInShaderProvider(ShadersFolder());
+        var ct = TestContext.Current.CancellationToken;
+        var all = await provider.SearchAsync(new ContentSearchQuery("popular"), ct);
+
+        Assert.Equal(Directory.GetFiles(ShadersFolder(), "*.hlsl").Length, all.Items.Count);
+        Assert.All(all.Items, i => Assert.True(char.IsUpper(i.Title[0]) && !i.Title.Contains('—'), i.Title));
+        Assert.All(all.Items, i => Assert.Contains("// Etiquetas:", File.ReadAllText(i.DownloadUrl), StringComparison.Ordinal));
+        Assert.Empty((await provider.SearchAsync(new ContentSearchQuery("popular", ContentMediaFilter.Images), ct)).Items);
+        Assert.Empty((await provider.SearchAsync(new ContentSearchQuery("popular", Page: 2), ct)).Items);
+    }
+
+    private static string ShadersFolder([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "catalog", "shaders"));
+
+    private const string PixabayJson = """
+        {"total":2,"totalHits":2,"hits":[
+          {"id":125,"pageURL":"https://pixabay.com/videos/id-125/","type":"film","tags":"car, night, road, city","user":"Ana",
+           "videos":{
+             "large":{"url":"https://cdn.pixabay.com/video/125_large.mp4","width":3840,"height":2160,"size":9,"thumbnail":"https://cdn.pixabay.com/video/125_large.jpg"},
+             "medium":{"url":"https://cdn.pixabay.com/video/125_medium.mp4","width":1920,"height":1080,"size":5,"thumbnail":"https://cdn.pixabay.com/video/125_medium.jpg"}}},
+          {"id":126,"tags":"","videos":{"large":{"url":"","width":0,"height":0,"size":0,"thumbnail":""}}}
+        ]}
+        """;
+
+    [Fact]
+    public async Task Pixabay_picks_a_reasonable_size_and_caches_for_a_day_without_storing_the_key()
+    {
+        var calls = new List<string>();
+        using var http = new HttpClient(new StubHandler((req, _) =>
+        {
+            calls.Add(req.RequestUri!.AbsoluteUri);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(PixabayJson) };
+        }));
+        var cache = Path.Combine(_dir, "cache");
+        var provider = new PixabayProvider(http, () => " clave-secreta ", cache);
+        var ct = TestContext.Current.CancellationToken;
+
+        var item = Assert.Single((await provider.SearchAsync(new ContentSearchQuery("autos"), ct)).Items);
+        Assert.Equal("https://cdn.pixabay.com/video/125_medium.mp4", item.DownloadUrl);
+        Assert.Equal((1920, 1080, "Ana", "Car · night · road"), (item.Width, item.Height, item.Author, item.Title));
+        Assert.Contains("key=clave-secreta&", calls[0], StringComparison.Ordinal);
+        Assert.Contains("q=cars&lang=en", calls[0], StringComparison.Ordinal);
+        Assert.Contains("safesearch=true", calls[0], StringComparison.Ordinal);
+
+        Assert.Single((await provider.SearchAsync(new ContentSearchQuery("autos"), ct)).Items);
+        Assert.Single(calls);
+        var file = Assert.Single(Directory.GetFiles(cache));
+        Assert.DoesNotContain("clave-secreta", file + await File.ReadAllTextAsync(file, ct), StringComparison.Ordinal);
+
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddHours(-25));
+        await provider.SearchAsync(new ContentSearchQuery("autos"), ct);
+        Assert.Equal(2, calls.Count);
+    }
+
+    [Fact]
+    public async Task A_damaged_pixabay_cache_is_requested_again()
+    {
+        var calls = 0;
+        using var http = new HttpClient(new StubHandler((_, _) =>
+        {
+            calls++;
+            return JsonResponse(PixabayJson);
+        }));
+        var cache = Path.Combine(_dir, "cache-rota");
+        var provider = new PixabayProvider(http, () => "clave", cache);
+        var ct = TestContext.Current.CancellationToken;
+        await provider.SearchAsync(new ContentSearchQuery("autos"), ct);
+        await File.WriteAllTextAsync(Assert.Single(Directory.GetFiles(cache)), "{ \"hits\": [", ct); // escritura a medias
+
+        var result = await provider.SearchAsync(new ContentSearchQuery("autos"), ct);
+
+        Assert.Null(result.Warning);
+        Assert.Single(result.Items);
+        Assert.Equal(2, calls);
+    }
+
+    [Theory]
+    [InlineData("games", "q=games&lang=en")] // la categoría ya viene en inglés
+    [InlineData("juegos", "q=games&lang=en")]
+    [InlineData("tortuga", "q=tortuga&lang=es")]
+    public void Pixabay_says_in_which_language_it_searches(string term, string expected) =>
+        Assert.Contains(expected, PixabayProvider.BuildParameters(new ContentSearchQuery(term)), StringComparison.Ordinal);
+
+    [Fact]
+    public async Task Pixabay_stays_silent_without_key_and_explains_a_rejected_one()
+    {
+        var calls = 0;
+        using var http = new HttpClient(new StubHandler((_, _) =>
+        {
+            calls++;
+            return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("[ERROR 400] Invalid or missing API key") };
+        }));
+        var ct = TestContext.Current.CancellationToken;
+
+        var none = await new PixabayProvider(http, () => null, _dir).SearchAsync(new ContentSearchQuery("anime"), ct);
+        Assert.Empty(none.Items);
+        Assert.Null(none.Warning);
+        Assert.Equal(0, calls);
+
+        var rejected = await new PixabayProvider(http, () => "mala", _dir).SearchAsync(new ContentSearchQuery("anime"), ct);
+        Assert.Contains("clave", rejected.Warning, StringComparison.Ordinal);
+        Assert.Null((await new PixabayProvider(http, () => "x", _dir).SearchAsync(new ContentSearchQuery("anime", Page: 9), ct)).Warning);
+    }
+
     [Fact]
     public void Wallhaven_maps_retro_paisajes_and_space_queries()
     {
@@ -295,5 +551,27 @@ public sealed class ContentProviderTests : IDisposable
 
         var (spaceCat, spaceQuery, spaceSort) = WallhavenProvider.MapQuery("space");
         Assert.Equal(("100", "space galaxy", "toplist"), (spaceCat, spaceQuery, spaceSort));
+    }
+
+    [Theory]
+    [InlineData("lluvia", "rain", "relevance")]
+    [InlineData("Juego", "video games", "toplist")]
+    [InlineData("animated", "", "toplist")]
+    [InlineData("Nissan GT-R", "Nissan GT-R", "relevance")]
+    public void Wallhaven_searches_in_english(string term, string expectedQuery, string expectedSorting)
+    {
+        var (_, query, sorting) = WallhavenProvider.MapQuery(term);
+        Assert.Equal((expectedQuery, expectedSorting), (query, sorting));
+    }
+
+    [Fact]
+    public async Task Workshop_does_not_download_the_catalog_again_for_more_pages()
+    {
+        var handler = new StubHandler((_, _) => JsonResponse("{}"));
+        using var http = new HttpClient(handler);
+
+        await new WorkshopCatalogProvider(http).SearchAsync(new ContentSearchQuery("popular", Page: 2), TestContext.Current.CancellationToken);
+
+        Assert.Empty(handler.Requests);
     }
 }

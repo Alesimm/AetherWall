@@ -9,7 +9,7 @@
 Imágenes · GIF y WebP animados · Vídeos · Shaders · Fondos web aislados · Varios monitores
 
 <p>
-  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión (v1.2.0)</strong></a>
+  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión</strong></a>
   ·
   <a href="SECURITY.md">Seguridad</a>
   ·
@@ -46,15 +46,15 @@ AetherWall muestra imágenes, GIF, WebP animados, vídeos o escenas web **detrá
 - **Añadir fondos:** pulsa el botón para añadir archivos o arrastra imágenes, GIF, WebP, vídeos o shaders (`.hlsl`) o paquetes web (`.awp` / `.html`) directamente a la ventana.
 - **Vista previa:** deja el ratón sobre cualquier tarjeta medio segundo (`550 ms`) para ver un panel ampliado con reproducción real en bucle.
 - **Varios monitores:** puedes aplicar el mismo fondo en todas las pantallas o elegir uno y un modo de ajuste distinto (*Rellenar*, *Ajustar*, *Estirar* o *Centrar*) para cada monitor.
-- **Descubrir:** explora el catálogo gratuito incluido (fondos animados MIT y Wallhaven SFW) y descárgalos sin salir de la app.
+- **Descubrir:** busca por categoría o por nombre entre los fondos incluidos, el Workshop, Wallhaven y Pixabay (con tu clave gratuita). También puedes llevar tu búsqueda a MotionBGs, MoeWalls, DesktopHut, Pixabay, Coverr o Mixkit en el navegador.
 - **Pausa y bandeja:** cerrar la ventana no quita tus fondos; el motor queda en la bandeja del sistema con acceso rápido para abrir la app, pausar, pasar al siguiente fondo, silenciar o salir.
-- **Rotación automática:** en *Configuración* puedes cambiar de fondo cada cierto tiempo (toda la biblioteca, favoritos o una colección), en orden o al azar.
+- **Rotación automática:** en *Configuración* puedes cambiar de fondo cada cierto tiempo (toda la biblioteca, favoritos o una colección), en orden o al azar. El fondo nuevo aparece con un fundido suave cuando ya está listo, sin pasar por negro; puedes elegir la duración.
 - **Perfiles de energía:** elige entre *Eco*, *Equilibrado* y *Alto rendimiento* según cuánto quieras priorizar el ahorro.
 - **Fondos web:** antes de ejecutar cualquier `.html` o `.awp` por primera vez, la app te pide confirmación explícita.
 
 ---
 
-## Qué incluye (`v1.2.0`)
+## Qué incluye (`v1.3.0`)
 
 | Área | Estado | Detalle |
 |---|---|---|
@@ -66,11 +66,11 @@ AetherWall muestra imágenes, GIF, WebP animados, vídeos o escenas web **detrá
 | Varios monitores | ✅ | Fondo, pausa y ajuste independientes por pantalla |
 | Pausa inteligente | ✅ | Ventanas cubiertas, pantalla completa, bloqueo, suspensión y pantalla apagada |
 | Biblioteca | ✅ | SQLite local con favoritos, filtros, búsqueda y colecciones |
-| Descubrir | ✅ | Workshop gratuito (vídeos animados MIT), Wallhaven SFW y menú desplegable *Más sitios* (DesktopHut, MoeWalls, MyLiveWallpapers, shaders y archivos) |
+| Descubrir | ✅ | Resultados por secciones (animados, interactivos e imágenes) y búsqueda en páginas externas desde el navegador |
 | Audio | ✅ | Control de silencio y volumen (`0–100 %`, por defecto `35 %`) para vídeos en Media Foundation y `libmpv` |
 | Motor nativo | ✅ | `AetherWallEngine.exe` separado (NativeAOT, ~6 MB) + animación de bienvenida |
 | Barra de tareas | ✅ | Enlace seguro en *Configuración* a **TranslucentTB** oficial (Microsoft Store), sin inyección ni hooks |
-| Shaders HLSL | ✅ | Shaders `.hlsl` nativos en Direct3D 11 con interacción del ratón (*Aurora Waves*, *Obsidian Flow*, *Coral Ripples*, *Starfield* y *Neon Grid* incluidos) |
+| Shaders HLSL | ✅ | Shaders `.hlsl` nativos en Direct3D 11 con interacción del ratón (*Aurora Waves*, *Obsidian Flow*, *Coral Ripples*, *Starfield*, *Neon Grid*, *Night Drive*, *Sakura Breeze*, *Neon Rain*, *Sunset Ocean*, *Nebula Drift* y *Pixel Hills* incluidos) |
 | Descargas | ✅ | Detección discreta de fondos nuevos en *Descargas* para importarlos con un clic |
 | Plugins | 🔜 | Extensiones declarativas de contenido (paquetes `.awp` y shaders `.hlsl`, sin DLLs arbitrarias) |
 

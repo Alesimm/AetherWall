@@ -1,4 +1,5 @@
 // Starfield — estrellas en capas que se desplazan con el ratón.
+// Etiquetas: space, minimal
 
 cbuffer AetherParams : register(b0)
 {

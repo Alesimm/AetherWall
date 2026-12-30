@@ -82,13 +82,16 @@ internal sealed class DesktopHost
         return false;
     }
 
-    /// <summary>Turns <paramref name="hwnd"/> into a child of the desktop host covering <paramref name="screenBounds"/>.</summary>
+    /// <summary>Turns <paramref name="hwnd"/> into a child of the desktop host covering <paramref name="screenBounds"/>, still invisible.</summary>
     public void Adopt(nint hwnd, RectI screenBounds)
     {
         var style = (uint)Native.GetWindowLongPtr(hwnd, Native.GWL_STYLE);
         style = (style & ~Native.WS_POPUP) | Native.WS_CHILD;
         Native.SetWindowLongPtr(hwnd, Native.GWL_STYLE, (nint)style);
         Native.SetParent(hwnd, Parent);
+        // SetParent hace que DWM olvide la opacidad: hay que ponerla aquí, antes de mostrar la ventana,
+        // o se vería negra hasta que empiece el fundido.
+        Native.SetLayeredWindowAttributes(hwnd, 0, 0, Native.LWA_ALPHA);
         Place(hwnd, screenBounds);
     }
 

@@ -12,6 +12,11 @@ public static class Slideshow
     public static IReadOnlyList<string> Candidates(Library library, AppState state)
     {
         var source = state.SlideshowSource;
+        if (source != Favorites && !library.Collections.Any(c => c.Id == source))
+        {
+            source = All; // la colección elegida ya no existe: mejor rotar todo que pararse sin avisar
+        }
+
         return library.Items
             .Where(i => source switch
             {
