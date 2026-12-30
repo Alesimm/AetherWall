@@ -19,6 +19,10 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
     private const nuint RecoveryTimer = 202;
     private const uint RecoveryDelayMs = 2000;
     private const int MaxRecoveries = 10;
+    private const double StableSeconds = 60;
+
+    /// <summary>uTime es un float: tras días encendido perdería precisión y el movimiento iría a saltos.</summary>
+    internal const double TimeWrapSeconds = 6 * 3600;
     private const string FullscreenVertexShader = """
         struct VSOut { float4 pos : SV_Position; float2 uv : TEXCOORD0; };
         VSOut main(uint id : SV_VertexID)
@@ -52,6 +56,7 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
 
     private double _elapsedSeconds;
     private double _lastTickSeconds;
+    private double _readySinceSeconds;
     private float _smoothMouseX = 0.5f;
     private float _smoothMouseY = 0.5f;
     private bool _paused;
@@ -279,6 +284,7 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
         if (suspended)
         {
             Native.KillTimer(_parentHwnd, RenderTimer);
+            Native.KillTimer(_parentHwnd, RecoveryTimer);
             ReleasePipeline();
             Log.Info($"Shader '{_name}' deep-suspended (D3D11 pipeline released)");
         }
@@ -434,9 +440,9 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
 
             _ready = true;
             _reportProblem(null);
-            _lastTickSeconds = _clock.Elapsed.TotalSeconds;
+            _lastTickSeconds = _readySinceSeconds = _clock.Elapsed.TotalSeconds;
             RenderFrame();
-            if (!_paused && !_deepSuspended)
+            if (_ready && !_paused && !_deepSuspended)
             {
                 Native.SetTimer(_parentHwnd, RenderTimer, _frameIntervalMs, 0);
             }
@@ -446,8 +452,13 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
         catch (Exception ex)
         {
             Log.Error($"Shader init failed '{_name}'", ex);
-            ReleasePipeline();
-            _reportProblem($"No se pudo iniciar Direct3D 11 para «{_name}».");
+            if (_recoveries == 0)
+            {
+                _reportProblem(GraphicsProblem);
+            }
+
+            // El controlador puede tardar en volver tras un reinicio o al iniciar sesión.
+            Recover("init");
         }
     }
 
@@ -464,9 +475,13 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
         else
         {
             Log.Warn($"Shader '{_name}' could not recover the graphics device");
-            _reportProblem($"La tarjeta gráfica dejó de responder con «{_name}». Vuelve a aplicarlo.");
+            _reportProblem(GraphicsProblem);
         }
     }
+
+    private string GraphicsProblem => $"La tarjeta gráfica no responde y no se puede mostrar «{_name}». Vuelve a aplicarlo.";
+
+    internal static double AdvanceTime(double elapsed, double delta) => (elapsed + delta) % TimeWrapSeconds;
 
     private void RenderFrame()
     {
@@ -479,7 +494,11 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
         var now = _clock.Elapsed.TotalSeconds;
         var dt = Math.Clamp(now - _lastTickSeconds, 0.0, 0.1);
         _lastTickSeconds = now;
-        _elapsedSeconds += dt;
+        _elapsedSeconds = AdvanceTime(_elapsedSeconds, dt);
+        if (_recoveries > 0 && now - _readySinceSeconds > StableSeconds)
+        {
+            _recoveries = 0; // lleva un rato bien: el próximo fallo vuelve a tener todos los intentos
+        }
 
         if (Native.GetCursorPos(out var pt))
         {

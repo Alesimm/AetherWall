@@ -7,6 +7,9 @@ if (Test-Path "$devRoot\dotnet\dotnet.exe") {
     $env:DOTNET_MULTILEVEL_LOOKUP = '0'
     if (-not ($env:PATH -split ';' | Where-Object { $_ -eq "$devRoot\dotnet" })) { $env:PATH = "$devRoot\dotnet;$env:PATH" }
 }
+# El enlazador de NativeAOT busca vswhere.exe en el PATH.
+$vsInstaller = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+if ((Test-Path "$vsInstaller\vswhere.exe") -and -not ($env:PATH -split ';' | Where-Object { $_ -eq $vsInstaller })) { $env:PATH = "$env:PATH;$vsInstaller" }
 $env:DOTNET_CLI_HOME = "$devRoot\dotnet-home"
 $env:NUGET_PACKAGES = "$devRoot\nuget\packages"
 $env:NUGET_HTTP_CACHE_PATH = "$devRoot\nuget\http-cache"

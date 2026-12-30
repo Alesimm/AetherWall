@@ -29,16 +29,26 @@ internal sealed class WallpaperWindow : IDisposable
             b.Left, b.Top, b.Width, b.Height, OnMessage);
         Native.SetLayeredWindowAttributes(Hwnd, 0, 255, Native.LWA_ALPHA);
 
-        _renderer = request.Kind switch
+        try
         {
-            WallpaperKind.Video => new VideoRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, muted, volume, request.Fit, ReportProblem),
-            WallpaperKind.Web => new WebRenderer(Hwnd, request, muted, ReportProblem),
-            WallpaperKind.Shader => new ShaderRenderer(Hwnd, request.Path, b, request.ShaderTargetFps, ReportProblem),
-            _ => new ImageRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, request.Fit, ReportProblem,
-                request.GifCacheBudgetBytes),
-        };
+            _renderer = request.Kind switch
+            {
+                WallpaperKind.Video => new VideoRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, muted, volume, request.Fit, ReportProblem),
+                WallpaperKind.Web => new WebRenderer(Hwnd, request, muted, ReportProblem),
+                WallpaperKind.Shader => new ShaderRenderer(Hwnd, request.Path, b, request.ShaderTargetFps, ReportProblem),
+                _ => new ImageRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, request.Fit, ReportProblem,
+                    request.GifCacheBudgetBytes),
+            };
 
-        host.Adopt(Hwnd, b);
+            host.Adopt(Hwnd, b);
+        }
+        catch
+        {
+            // Nadie llamará a Dispose: sin esto quedaría una ventana huérfana por cada intento.
+            _renderer?.Dispose();
+            WindowClass.Destroy(Hwnd);
+            throw;
+        }
     }
 
     public nint Hwnd { get; }

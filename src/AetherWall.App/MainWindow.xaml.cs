@@ -121,6 +121,8 @@ public sealed partial class MainWindow : Window, IDisposable
     private string? _lastPromptedUpdateVersion;
     private string? _lastEngineErrorMessage;
     private Action? _modalPrimaryAction;
+    private bool _modalShowsUpdate;
+    private bool _pointerOverSidebar;
     private Storyboard? _sidebarStoryboard;
     private Storyboard? _modalStoryboard;
     private string _activeFilter = "all";
@@ -410,6 +412,10 @@ public sealed partial class MainWindow : Window, IDisposable
         _loadingOptions = false;
 
         SyncOptionsFromState();
+        if (!force)
+        {
+            RefreshView(); // se conectó o desconectó una pantalla: cambia lo que está en uso
+        }
     }
 
     private static bool MonitorsEqual(IReadOnlyList<MonitorInfo> a, IReadOnlyList<MonitorInfo> b)
@@ -454,14 +460,7 @@ public sealed partial class MainWindow : Window, IDisposable
         AutostartSwitch.IsOn = ReadAutostart();
         SlideshowIntervalBox.SelectedItem = SlideshowIntervalChoices.FirstOrDefault(c => c.Value == _state.SlideshowMinutes)
             ?? SlideshowIntervalChoices[0];
-        List<Choice<string>> sources =
-        [
-            new("Toda la biblioteca", Slideshow.All),
-            new("Solo favoritos", Slideshow.Favorites),
-            .. _library.Collections.Select(c => new Choice<string>($"Colección: {c.Name}", c.Id)),
-        ];
-        SlideshowSourceBox.ItemsSource = sources;
-        SlideshowSourceBox.SelectedItem = sources.FirstOrDefault(c => c.Value == _state.SlideshowSource) ?? sources[0];
+        FillSlideshowSources();
         SlideshowShuffleSwitch.IsOn = _state.SlideshowShuffle;
         if (PixabayKeyBox.FocusState == FocusState.Unfocused)
         {
@@ -479,6 +478,19 @@ public sealed partial class MainWindow : Window, IDisposable
         PauseBox.SelectedItem = PauseChoices.First(c => c.Value == pause);
         FitBox.SelectedItem = FitChoices.First(c => c.Value == fit);
         _loadingOptions = false;
+    }
+
+    /// <summary>Llamar con <see cref="_loadingOptions"/> activo.</summary>
+    private void FillSlideshowSources()
+    {
+        List<Choice<string>> sources =
+        [
+            new("Toda la biblioteca", Slideshow.All),
+            new("Solo favoritos", Slideshow.Favorites),
+            .. _library.Collections.Select(c => new Choice<string>($"Colección: {c.Name}", c.Id)),
+        ];
+        SlideshowSourceBox.ItemsSource = sources;
+        SlideshowSourceBox.SelectedItem = sources.FirstOrDefault(c => c.Value == _state.SlideshowSource) ?? sources[0];
     }
 
     // ---- library --------------------------------------------------------------------------
@@ -598,14 +610,18 @@ public sealed partial class MainWindow : Window, IDisposable
             if (item is null)
             {
                 skipped++;
+                continue;
             }
-            else if (isNew)
+
+            if (isNew)
             {
                 AddCard(item);
-                if (collectionId is not null)
-                {
-                    _library.AddToCollection(collectionId, item.Id);
-                }
+            }
+
+            // También si ya estaba en la biblioteca: se soltó aquí para tenerlo en esta colección.
+            if (collectionId is not null)
+            {
+                _library.AddToCollection(collectionId, item.Id);
             }
         }
 
@@ -705,6 +721,7 @@ public sealed partial class MainWindow : Window, IDisposable
             : 0;
         CollectionBox.SelectedIndex = index >= 0 ? index : 0;
         DeleteCollectionButton.Visibility = SelectedCollectionId is not null ? Visibility.Visible : Visibility.Collapsed;
+        FillSlideshowSources();
         _loadingOptions = false;
     }
 
@@ -747,6 +764,13 @@ public sealed partial class MainWindow : Window, IDisposable
             {
                 CloseModal();
                 _library.DeleteCollection(id);
+                _state = _stateStore.Load();
+                if (_state.SlideshowSource == id)
+                {
+                    _state.SlideshowSource = Slideshow.All;
+                    SaveStateAndNotifyEngine();
+                }
+
                 RefreshCollectionFilter(selectedCollectionId: null);
                 RefreshView();
             });
@@ -791,26 +815,30 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
-        _state = _stateStore.Load();
+        string? approvedHash = null;
         if (item.Kind == WallpaperKind.Web)
         {
-            var resolved = AwpPackage.Resolve(item.Path);
+            var resolved = await Task.Run(() => AwpPackage.Resolve(item.Path));
             if (!resolved.Ok || resolved.Package is null)
             {
                 ShowNotice(resolved.Error ?? "El fondo web no superó la validación de seguridad.");
                 return;
             }
 
-            if (!_state.IsWebApproved(item.Path, resolved.Package.ContentHash))
+            if (!_stateStore.Load().IsWebApproved(item.Path, resolved.Package.ContentHash)
+                && !await PromptWebApprovalAsync(resolved.Package))
             {
-                var approved = await PromptWebApprovalAsync(resolved.Package);
-                if (!approved)
-                {
-                    return;
-                }
-
-                _state.ApproveWeb(item.Path, resolved.Package.ContentHash);
+                return;
             }
+
+            approvedHash = resolved.Package.ContentHash;
+        }
+
+        // Se lee después del diálogo: mientras estaba abierto, la rotación o la bandeja pudieron cambiarlo.
+        _state = _stateStore.Load();
+        if (approvedHash is not null)
+        {
+            _state.ApproveWeb(item.Path, approvedHash);
         }
 
         foreach (var monitor in SelectedMonitors)
@@ -863,9 +891,13 @@ public sealed partial class MainWindow : Window, IDisposable
     private void OnClearClick(object sender, RoutedEventArgs e)
     {
         _state = _stateStore.Load();
-        foreach (var monitor in SelectedMonitors)
+        if (SelectedSingleMonitor is { } monitor)
         {
             _state.ClearAssignment(monitor.Id, monitor.DeviceName);
+        }
+        else
+        {
+            _state.Assignments.Clear(); // «Todas» incluye las pantallas que ahora están desconectadas
         }
 
         SaveStateAndNotifyEngine();
@@ -942,7 +974,13 @@ public sealed partial class MainWindow : Window, IDisposable
         get
         {
             var typed = DiscoverSearchBox.Text.Trim();
-            return typed.Length > 0 ? typed : _activeDiscoverCategory;
+            if (typed.Length > 0)
+            {
+                return typed;
+            }
+
+            // «Animados» es un filtro, no una palabra que buscar.
+            return _activeDiscoverCategory is "" or "animated" ? "popular" : _activeDiscoverCategory;
         }
     }
 
@@ -999,25 +1037,27 @@ public sealed partial class MainWindow : Window, IDisposable
 
         PixabaySaveButton.IsEnabled = false;
         PixabayStatusText.Text = "Comprobando la clave...";
+        // Carpeta de un solo uso: una respuesta guardada daría por buena una clave incorrecta.
+        var probe = Path.Combine(AppPaths.SearchCacheDir, "probe-" + Guid.NewGuid().ToString("N"));
         try
         {
-            // Carpeta de un solo uso: una respuesta guardada daría por buena una clave incorrecta.
-            var probe = Path.Combine(AppPaths.SearchCacheDir, "probe-" + Guid.NewGuid().ToString("N"));
             var result = await new PixabayProvider(_contentHttp, () => key, probe).SearchAsync(new ContentSearchQuery("cars", PageSize: 3));
-            if (Directory.Exists(probe))
-            {
-                Directory.Delete(probe, recursive: true);
-            }
-
             PixabayStatusText.Text = result.Warning ?? "Clave guardada y comprobada. Pixabay ya aparece en Descubrir.";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Log.Warn($"No se pudo limpiar la prueba de Pixabay: {ex.Message}");
         }
         finally
         {
             PixabaySaveButton.IsEnabled = true;
+            try
+            {
+                if (Directory.Exists(probe))
+                {
+                    Directory.Delete(probe, recursive: true);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warn($"No se pudo limpiar la prueba de Pixabay: {ex.Message}");
+            }
         }
     }
 
@@ -1053,6 +1093,7 @@ public sealed partial class MainWindow : Window, IDisposable
                     data.SetText(uri.AbsoluteUri);
                     Clipboard.SetContent(data);
                     Clipboard.Flush();
+                    CloseModal();
                 }
                 catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
                 {
@@ -1503,9 +1544,17 @@ public sealed partial class MainWindow : Window, IDisposable
 
     // ---- hover-expandable sidebar & navigation --------------------------------------------
 
-    private void OnSidebarPointerEntered(object sender, PointerRoutedEventArgs e) => AnimateSidebar(expanded: true);
+    private void OnSidebarPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        _pointerOverSidebar = true;
+        AnimateSidebar(expanded: true);
+    }
 
-    private void OnSidebarPointerExited(object sender, PointerRoutedEventArgs e) => AnimateSidebar(expanded: false);
+    private void OnSidebarPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _pointerOverSidebar = false;
+        AnimateSidebar(expanded: false);
+    }
 
     private void AnimateSidebar(bool expanded)
     {
@@ -1607,11 +1656,11 @@ public sealed partial class MainWindow : Window, IDisposable
         _showingSettings = false;
         UpdateNavVisuals();
 
-        // Automatically load recommended popular wallpapers the first time Discover is opened.
+        // La primera vez carga los populares; tras guardar la clave de Pixabay repite lo que hubiera elegido.
         if (!_discoverLoadedOnce)
         {
             _discoverLoadedOnce = true;
-            await RunDiscoverSearchAsync("popular");
+            await RunDiscoverSearchAsync(CurrentDiscoverTerm);
         }
     }
 
@@ -2044,11 +2093,13 @@ public sealed partial class MainWindow : Window, IDisposable
 
     // ---- online discover / workshop (M6+) -------------------------------------------------
 
-    private async void OnDiscoverSearchClick(object sender, RoutedEventArgs e)
+    private async void OnDiscoverSearchClick(object sender, RoutedEventArgs e) => await SearchTypedTextAsync();
+
+    private async Task SearchTypedTextAsync()
     {
-        _activeDiscoverCategory = string.Empty;
+        _activeDiscoverCategory = string.IsNullOrWhiteSpace(DiscoverSearchBox.Text) ? "popular" : string.Empty;
         UpdateDiscoverChipVisuals();
-        await RunDiscoverSearchAsync(DiscoverSearchBox.Text.Trim());
+        await RunDiscoverSearchAsync(CurrentDiscoverTerm);
     }
 
     private async void OnDiscoverSearchKeyDown(object sender, KeyRoutedEventArgs e)
@@ -2056,9 +2107,7 @@ public sealed partial class MainWindow : Window, IDisposable
         if (e.Key == Windows.System.VirtualKey.Enter)
         {
             e.Handled = true;
-            _activeDiscoverCategory = string.Empty;
-            UpdateDiscoverChipVisuals();
-            await RunDiscoverSearchAsync(DiscoverSearchBox.Text.Trim());
+            await SearchTypedTextAsync();
         }
     }
 
@@ -2069,8 +2118,7 @@ public sealed partial class MainWindow : Window, IDisposable
             return;
         }
 
-        var term = string.IsNullOrWhiteSpace(DiscoverSearchBox.Text) ? _activeDiscoverCategory : DiscoverSearchBox.Text.Trim();
-        await RunDiscoverSearchAsync(term);
+        await RunDiscoverSearchAsync(CurrentDiscoverTerm);
     }
 
     private async void OnDiscoverChipClick(object sender, RoutedEventArgs e)
@@ -2084,24 +2132,11 @@ public sealed partial class MainWindow : Window, IDisposable
         UpdateDiscoverChipVisuals();
 
         _syncingDiscoverFilters = true;
-        if (cat == "animated")
-        {
-            DiscoverFilterBox.SelectedIndex = 2; // Animados
-            DiscoverSearchBox.Text = string.Empty;
-        }
-        else if (cat == "popular")
-        {
-            DiscoverFilterBox.SelectedIndex = 0; // Todo
-            DiscoverSearchBox.Text = string.Empty;
-        }
-        else
-        {
-            DiscoverFilterBox.SelectedIndex = 0; // Todo
-            DiscoverSearchBox.Text = string.Empty; // el chip ya indica la categoría
-        }
+        DiscoverFilterBox.SelectedIndex = cat == "animated" ? 2 : 0; // Animados o Todo
+        DiscoverSearchBox.Text = string.Empty; // el chip ya indica la categoría
         _syncingDiscoverFilters = false;
 
-        await RunDiscoverSearchAsync(cat is "animated" or "popular" ? "popular" : cat);
+        await RunDiscoverSearchAsync(CurrentDiscoverTerm);
     }
 
     private Button[] DiscoverCategories =>
@@ -2126,14 +2161,17 @@ public sealed partial class MainWindow : Window, IDisposable
         UpdateExternalSitesTitle();
     }
 
-    private async Task RunDiscoverSearchAsync(string? overrideTerm = null, bool loadMore = false)
+    /// <param name="term">Lo que se busca, o null para pedir la página siguiente de la última búsqueda.</param>
+    private async Task RunDiscoverSearchAsync(string? term)
     {
-        if (!loadMore)
+        var loadMore = term is null;
+        if (term is not null)
         {
-            var text = (overrideTerm ?? DiscoverSearchBox.Text).Trim();
-            _discoverTerm = text.Length == 0 ? "popular" : text;
+            _discoverTerm = term;
             _discoverPage = 1;
         }
+
+        var page = loadMore ? _discoverPage + 1 : 1;
 
         _discoverCts?.Cancel();
         _discoverCts?.Dispose();
@@ -2141,20 +2179,26 @@ public sealed partial class MainWindow : Window, IDisposable
         _discoverCts = cts;
 
         DiscoverSearchButton.IsEnabled = false;
-        DiscoverMoreResultsButton.Visibility = Visibility.Collapsed;
         DiscoverNoResults.Visibility = Visibility.Collapsed;
         DiscoverWarningText.Visibility = Visibility.Collapsed;
-        DiscoverLoadingRing.IsActive = true;
-        DiscoverLoadingRing.Visibility = Visibility.Visible;
-        if (!loadMore)
+        if (loadMore)
         {
+            // El anillo queda arriba, fuera de la vista: el propio botón avisa de que está cargando.
+            DiscoverMoreResultsButton.IsEnabled = false;
+            DiscoverMoreResultsButton.Content = "Cargando…";
+        }
+        else
+        {
+            DiscoverMoreResultsButton.Visibility = Visibility.Collapsed;
+            DiscoverLoadingRing.IsActive = true;
+            DiscoverLoadingRing.Visibility = Visibility.Visible;
             _discoverSections.Clear();
             DiscoverCountText.Text = string.Empty;
         }
 
         var providerId = (DiscoverProviderBox.SelectedItem as Choice<string?>)?.Value;
         var filter = (DiscoverFilterBox.SelectedItem as Choice<ContentMediaFilter>)?.Value ?? ContentMediaFilter.All;
-        var query = new ContentSearchQuery(_discoverTerm, filter, Page: _discoverPage, PageSize: 24);
+        var query = new ContentSearchQuery(_discoverTerm, filter, Page: page, PageSize: 24);
 
         try
         {
@@ -2200,10 +2244,17 @@ public sealed partial class MainWindow : Window, IDisposable
                 added++;
             }
 
+            // Si no llegó nada por un fallo de red, la página no cuenta y se puede volver a pedir.
+            var retryPage = loadMore && added == 0 && warnings.Count > 0;
+            if (!retryPage)
+            {
+                _discoverPage = page;
+            }
+
             var count = _discoverSections.Sum(g => g.Count);
             DiscoverCountText.Text = count == 1 ? "1 fondo" : $"{count} fondos";
             DiscoverNoResults.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            DiscoverMoreResultsButton.Visibility = added > 0 && providerId is not ("workshop" or "included")
+            DiscoverMoreResultsButton.Visibility = (added > 0 || retryPage) && providerId is not ("workshop" or "included")
                 && (filter != ContentMediaFilter.Animated || !string.IsNullOrEmpty(_state.PixabayApiKey))
                 ? Visibility.Visible
                 : Visibility.Collapsed;
@@ -2235,15 +2286,13 @@ public sealed partial class MainWindow : Window, IDisposable
                 DiscoverLoadingRing.IsActive = false;
                 DiscoverLoadingRing.Visibility = Visibility.Collapsed;
                 DiscoverSearchButton.IsEnabled = true;
+                DiscoverMoreResultsButton.IsEnabled = true;
+                DiscoverMoreResultsButton.Content = "Cargar más";
             }
         }
     }
 
-    private async void OnDiscoverLoadMoreClick(object sender, RoutedEventArgs e)
-    {
-        _discoverPage++;
-        await RunDiscoverSearchAsync(loadMore: true);
-    }
+    private async void OnDiscoverLoadMoreClick(object sender, RoutedEventArgs e) => await RunDiscoverSearchAsync(term: null);
 
     /// <summary>Los bloques aparecen solo cuando tienen fondos y siempre en el mismo orden.</summary>
     private DiscoverSection SectionFor(RemoteWallpaper remote)
@@ -2293,6 +2342,17 @@ public sealed partial class MainWindow : Window, IDisposable
         if (sender is not FrameworkElement { DataContext: RemoteWallpaperItem card })
         {
             return;
+        }
+
+        if (card.IsDownloaded && !File.Exists(card.LocalPath))
+        {
+            if (card.Remote.ProviderId == "included")
+            {
+                ShowNotice("Falta un archivo de AetherWall. Vuelve a instalar la app para recuperarlo.");
+                return;
+            }
+
+            card.LocalPath = null; // el archivo se borró: se descarga otra vez
         }
 
         // Already downloaded -> apply straight to the selected monitor(s).
@@ -2439,7 +2499,8 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private void OnSidebarLostFocus(object sender, RoutedEventArgs e)
     {
-        if (SidebarRail.ActualWidth > 64)
+        // Al pulsar otra sección el foco salta de botón: no se cierra mientras el ratón siga encima.
+        if (!_pointerOverSidebar && SidebarRail.ActualWidth > 64)
         {
             AnimateSidebar(expanded: false);
         }
@@ -2574,23 +2635,18 @@ public sealed partial class MainWindow : Window, IDisposable
         _checkingOrUpdating = true;
         CheckUpdatesButton.IsEnabled = false;
         SettingsInstallUpdateButton.IsEnabled = false;
-        ModalPrimaryButton.IsEnabled = false;
         UpdateProgressBar.Value = 0;
         UpdateProgressBar.Visibility = Visibility.Visible;
+        UpdateStatusText.Text = "Descargando actualización...";
+
+        ShowModal(
+            title: $"Actualizando a {available.TargetVersion}",
+            message: $"Descargando AetherWall {available.TargetVersion}...",
+            iconGlyph: "\uE896",
+            secondaryText: "Ocultar");
+        _modalShowsUpdate = true;
         ModalProgressBar.Value = 0;
         ModalProgressBar.Visibility = Visibility.Visible;
-        UpdateStatusText.Text = "Descargando actualización...";
-        ModalMessageText.Text = $"Descargando AetherWall {available.TargetVersion}...";
-
-        if (ModalOverlay.Visibility != Visibility.Visible)
-        {
-            ShowModal(
-                title: $"Actualizando a {available.TargetVersion}",
-                message: $"Descargando AetherWall {available.TargetVersion}...",
-                iconGlyph: "\uE896",
-                secondaryText: "Ocultar");
-            ModalProgressBar.Visibility = Visibility.Visible;
-        }
 
         try
         {
@@ -2599,29 +2655,43 @@ public sealed partial class MainWindow : Window, IDisposable
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     UpdateProgressBar.Value = progress;
-                    ModalProgressBar.Value = progress;
                     UpdateStatusText.Text = $"Descargando actualización... {progress}%";
-                    ModalMessageText.Text = $"Descargando AetherWall {available.TargetVersion}... {progress}%";
+                    if (_modalShowsUpdate)
+                    {
+                        // Si entretanto se abrió otro aviso, su texto no se toca.
+                        ModalProgressBar.Value = progress;
+                        ModalMessageText.Text = $"Descargando AetherWall {available.TargetVersion}... {progress}%";
+                    }
                 });
             });
+
+            // Con instalador la app ya se habría cerrado: se abrió la página de descarga.
+            FinishUpdateAttempt("Se abrió la página de descarga en tu navegador.");
+            if (_modalShowsUpdate)
+            {
+                CloseModal();
+            }
         }
 #pragma warning disable CA1031 // Cualquier fallo al actualizar debe verse, no cerrar la app.
         catch (Exception ex)
 #pragma warning restore CA1031
         {
             Log.Error("Failed to download or apply update", ex);
-            UpdateStatusText.Text = "No se pudo descargar la actualización.";
-            UpdateProgressBar.Visibility = Visibility.Collapsed;
-            ModalProgressBar.Visibility = Visibility.Collapsed;
-            CheckUpdatesButton.IsEnabled = true;
-            SettingsInstallUpdateButton.IsEnabled = true;
-            ModalPrimaryButton.IsEnabled = true;
-            _checkingOrUpdating = false;
+            FinishUpdateAttempt("No se pudo descargar la actualización.");
             ShowModal(
                 title: "Error al actualizar",
                 message: "No se pudo descargar o aplicar la actualización. Revisa los registros e inténtalo de nuevo.",
                 iconGlyph: "\uEA39");
         }
+    }
+
+    private void FinishUpdateAttempt(string status)
+    {
+        UpdateStatusText.Text = status;
+        UpdateProgressBar.Visibility = Visibility.Collapsed;
+        CheckUpdatesButton.IsEnabled = true;
+        SettingsInstallUpdateButton.IsEnabled = true;
+        _checkingOrUpdating = false;
     }
 
     // ---- centered animated modal overlay --------------------------------------------------
@@ -2640,6 +2710,7 @@ public sealed partial class MainWindow : Window, IDisposable
         ModalIconGlyph.Glyph = iconGlyph;
         ModalSecondaryButton.Content = secondaryText;
         ModalProgressBar.Visibility = Visibility.Collapsed;
+        _modalShowsUpdate = false;
 
         _modalPrimaryAction = onPrimary;
         if (!string.IsNullOrEmpty(primaryText) && onPrimary is not null)
@@ -2734,7 +2805,7 @@ public sealed partial class MainWindow : Window, IDisposable
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-        var hasActive = _state.Assignments.Count > 0;
+        var hasActive = _monitors.Any(m => _state.TryGetAssignment(m.Id, m.DeviceName, out _));
         QuickPauseButton.Visibility = hasActive ? Visibility.Visible : Visibility.Collapsed;
         QuickClearButton.Visibility = hasActive ? Visibility.Visible : Visibility.Collapsed;
         UpdateQuickPauseVisual();

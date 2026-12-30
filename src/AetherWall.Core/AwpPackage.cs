@@ -61,7 +61,16 @@ public static class AwpPackage
             return new(false, null, $"El paquete supera el límite de {MaxArchiveBytes / (1024 * 1024)} MB.");
         }
 
-        var hash = ComputeSha256Hex(awpPath);
+        string hash;
+        try
+        {
+            hash = ComputeSha256Hex(awpPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new(false, null, "No se pudo leer el paquete .awp. Puede que otro programa lo esté usando.");
+        }
+
         var packageId = hash[..16];
         var targetDir = Path.Combine(packagesRoot, packageId);
         var manifestInTarget = Path.Combine(targetDir, "aetherwall.json");

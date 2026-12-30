@@ -64,6 +64,10 @@ internal sealed class UpdateService
         return await CheckPortableViaGitHubAsync(ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Descarga e instala. Si vuelve sin error es que no había nada que instalar solo
+    /// y se abrió la página de descarga en el navegador.
+    /// </summary>
     public async Task DownloadAndApplyAsync(UpdateCheckResult available, Action<int>? onProgress = null, CancellationToken ct = default)
     {
         if (available.VelopackInfo is { } vInfo)
@@ -96,10 +100,12 @@ internal sealed class UpdateService
             return;
         }
 
-        if (!string.IsNullOrEmpty(available.ReleasePageUrl))
+        if (!Uri.TryCreate(available.ReleasePageUrl, UriKind.Absolute, out var page) || page.Scheme != Uri.UriSchemeHttps)
         {
-            Process.Start(new ProcessStartInfo(available.ReleasePageUrl) { UseShellExecute = true })?.Dispose();
+            throw new InvalidOperationException("La versión no tiene instalador ni página de descarga.");
         }
+
+        Process.Start(new ProcessStartInfo(page.AbsoluteUri) { UseShellExecute = true })?.Dispose();
     }
 
     private async Task<UpdateCheckResult> CheckViaVelopackAsync(CancellationToken ct)
@@ -121,11 +127,13 @@ internal sealed class UpdateService
                 target,
                 VelopackInfo: info);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or InvalidOperationException or TimeoutException)
+#pragma warning disable CA1031 // Velopack lanza tipos propios; comprobar versiones nunca debe romper nada.
+        catch (Exception ex)
+#pragma warning restore CA1031
         {
             Log.Error("Velopack update check failed", ex);
             return new UpdateCheckResult(UpdateCheckStatus.Error, "No se pudo comprobar actualizaciones");
@@ -203,12 +211,13 @@ internal sealed class UpdateService
 
             return new UpdateCheckResult(UpdateCheckStatus.UpToDate, $"Actualizado ({CurrentVersion})");
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or TaskCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or InvalidOperationException or OperationCanceledException)
         {
+            // Un OperationCanceledException sin que nadie cancelara es que se agotó el tiempo de espera.
             Log.Warn($"Portable update check failed: {ex.Message}");
             return new UpdateCheckResult(UpdateCheckStatus.Error, "No se pudo comprobar actualizaciones");
         }

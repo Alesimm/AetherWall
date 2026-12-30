@@ -33,30 +33,29 @@ public sealed class PixabayProvider(HttpClient http, Func<string?> apiKey, strin
         var parameters = BuildParameters(query);
         try
         {
-            var json = ReadCache(parameters);
-            if (json is null)
+            if (ReadCache(parameters) is { } cached)
             {
-                using var response = await http.GetAsync($"{Endpoint}?key={Uri.EscapeDataString(key)}&{parameters}", ct).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
-                {
-                    return new ContentSearchResult(Id, [], response.StatusCode switch
-                    {
-                        HttpStatusCode.TooManyRequests => "Pixabay: demasiadas búsquedas seguidas. Espera un minuto.",
-                        // Pedir una página que no existe también devuelve 400.
-                        HttpStatusCode.BadRequest when query.Page > 1 => null,
-                        HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                            "Pixabay no aceptó la clave. Revísala en Configuración.",
-                        _ => $"Pixabay respondió {(int)response.StatusCode}.",
-                    });
-                }
-
-                json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-                var parsed = Parse(json);
-                WriteCache(parameters, json);
-                return new ContentSearchResult(Id, parsed);
+                return new ContentSearchResult(Id, cached);
             }
 
-            return new ContentSearchResult(Id, Parse(json));
+            using var response = await http.GetAsync($"{Endpoint}?key={Uri.EscapeDataString(key)}&{parameters}", ct).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return new ContentSearchResult(Id, [], response.StatusCode switch
+                {
+                    HttpStatusCode.TooManyRequests => "Pixabay: demasiadas búsquedas seguidas. Espera un minuto.",
+                    // Pedir una página que no existe también devuelve 400.
+                    HttpStatusCode.BadRequest when query.Page > 1 => null,
+                    HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
+                        "Pixabay no aceptó la clave. Revísala en Configuración.",
+                    _ => $"Pixabay respondió {(int)response.StatusCode}.",
+                });
+            }
+
+            var json = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            var parsed = Parse(json);
+            WriteCache(parameters, json);
+            return new ContentSearchResult(Id, parsed);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -82,7 +81,7 @@ public sealed class PixabayProvider(HttpClient http, Func<string?> apiKey, strin
         }
 
         // Lo que no se pudo traducir se busca en español.
-        var translated = !string.Equals(typed, term, StringComparison.OrdinalIgnoreCase);
+        var english = !string.Equals(typed, term, StringComparison.OrdinalIgnoreCase) || DiscoverTerms.IsEnglish(term);
         var size = Math.Clamp(query.PageSize, 3, 200);
         var parameters = $"safesearch=true&min_width=1920&order=popular&per_page={size}&page={Math.Max(1, query.Page)}";
         if (term.Length == 0)
@@ -90,7 +89,7 @@ public sealed class PixabayProvider(HttpClient http, Func<string?> apiKey, strin
             return parameters + "&category=backgrounds";
         }
 
-        parameters += $"&q={Uri.EscapeDataString(term)}&lang={(translated ? "en" : "es")}";
+        parameters += $"&q={Uri.EscapeDataString(term)}&lang={(english ? "en" : "es")}";
         return term.Equals("anime", StringComparison.OrdinalIgnoreCase) ? parameters + "&video_type=animation" : parameters;
     }
 
@@ -154,16 +153,24 @@ public sealed class PixabayProvider(HttpClient http, Func<string?> apiKey, strin
         element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     private static int Number(JsonElement element, string name) =>
-        element.TryGetProperty(name, out var value) && value.TryGetInt32(out var number) ? number : 0;
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) ? number : 0;
 
     // La clave nunca forma parte del nombre ni del contenido de la caché.
     private string CachePath(string parameters) =>
         Path.Combine(_cacheDirectory, "pixabay-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(parameters)))[..32] + ".json");
 
-    private string? ReadCache(string parameters)
+    /// <summary>La respuesta guardada, o null si no hay, caducó o el archivo está dañado (entonces se vuelve a pedir).</summary>
+    private List<RemoteWallpaper>? ReadCache(string parameters)
     {
-        var file = new FileInfo(CachePath(parameters));
-        return file.Exists && DateTime.UtcNow - file.LastWriteTimeUtc < CacheTime ? File.ReadAllText(file.FullName) : null;
+        try
+        {
+            var file = new FileInfo(CachePath(parameters));
+            return file.Exists && DateTime.UtcNow - file.LastWriteTimeUtc < CacheTime ? Parse(File.ReadAllText(file.FullName)) : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     private void WriteCache(string parameters, string json)

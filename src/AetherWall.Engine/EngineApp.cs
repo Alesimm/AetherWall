@@ -399,7 +399,18 @@ internal sealed unsafe class EngineApp
     /// <summary>Makes the windows match state.json and the monitors that exist right now.</summary>
     private void Reconcile()
     {
-        _state = _stateStore.Load();
+        try
+        {
+            _state = _stateStore.Load();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Archivo ocupado (antivirus, copia de seguridad): sigue lo que hay y se vuelve a intentar.
+            Log.Warn($"Cannot read the state file yet: {ex.Message}");
+            Native.SetTimer(_hwnd, ReloadTimer, 1000u, 0);
+            return;
+        }
+
         _monitors = Monitors.Enumerate();
         _missingFiles.Clear();
         _waitingFiles.Clear();
@@ -571,10 +582,10 @@ internal sealed unsafe class EngineApp
             return;
         }
 
-        _lastStatus = summary;
         try
         {
             _statusStore.Save(status);
+            _lastStatus = summary; // si falla, se vuelve a escribir la próxima vez
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

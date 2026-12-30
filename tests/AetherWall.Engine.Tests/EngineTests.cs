@@ -473,6 +473,35 @@ public sealed class ShaderThumbnailTests : TempFolderTests
     [InlineData(30, 30u)]
     public void Frame_interval_matches_the_windows_timer(int fps, uint expected) =>
         Assert.Equal(expected, ShaderRenderer.FrameInterval(fps));
+
+    [Fact]
+    public void Shader_time_stays_precise_after_days_running()
+    {
+        const double Frame = 1 / 60.0;
+        var time = 0.0;
+        for (var hour = 0; hour < 24 * 7; hour++)
+        {
+            time = ShaderRenderer.AdvanceTime(time, 3600);
+        }
+
+        // Dos fotogramas seguidos tienen que seguir separados por un fotograma también como float.
+        var step = (float)ShaderRenderer.AdvanceTime(ShaderRenderer.TimeWrapSeconds - 1, Frame) - (float)(ShaderRenderer.TimeWrapSeconds - 1);
+        Assert.InRange(step, Frame * 0.8, Frame * 1.2);
+        Assert.InRange(time, 0, ShaderRenderer.TimeWrapSeconds);
+    }
+
+    [Fact]
+    public async Task Many_requests_for_the_same_shader_give_one_thumbnail()
+    {
+        var shader = Path.Combine(Dir, "blue.hlsl");
+        await File.WriteAllTextAsync(shader, "float4 main() : SV_Target { return float4(0, 0, 1, 1); }", TestContext.Current.CancellationToken);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => ShaderThumbnailer.GetOrCreate(shader, Dir))));
+
+        Assert.NotNull(Assert.Single(results.Distinct()));
+        Assert.Single(Directory.GetFiles(Dir, "*.png"));
+        Assert.Empty(Directory.GetFiles(Dir, "*.tmp"));
+    }
 }
 
 public sealed class LogRotationTests : TempFolderTests

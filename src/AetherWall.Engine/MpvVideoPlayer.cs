@@ -422,8 +422,15 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
 
         _stopRequested = true;
         _wakeup?.Set();
-        _worker.Join(TimeSpan.FromSeconds(3));
+        var finished = _worker.Join(TimeSpan.FromSeconds(3));
         _worker = null;
+        if (!finished)
+        {
+            // libmpv todavía puede avisar desde su hilo: liberar el evento ahora cerraría el proceso.
+            Log.Warn($"LibMPV is slow to stop '{_name}'");
+            return;
+        }
+
         _wakeup?.Dispose();
         _wakeup = null;
     }

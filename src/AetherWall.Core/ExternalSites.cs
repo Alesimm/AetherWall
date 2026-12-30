@@ -48,7 +48,10 @@ public static class DiscoverTerms
     private static readonly Dictionary<string, string> Translations = new(StringComparer.OrdinalIgnoreCase)
     {
         ["popular"] = "",
+        ["populares"] = "",
         ["animated"] = "",
+        ["animado"] = "",
+        ["animados"] = "",
         ["auto"] = "cars",
         ["autos"] = "cars",
         ["coche"] = "cars",
@@ -63,6 +66,7 @@ public static class DiscoverTerms
         ["espacio"] = "space",
         ["juego"] = "games",
         ["juegos"] = "games",
+        ["videojuego"] = "games",
         ["videojuegos"] = "games",
         ["fantasia"] = "fantasy",
         ["fantasía"] = "fantasy",
@@ -72,6 +76,13 @@ public static class DiscoverTerms
         ["mar"] = "ocean",
         ["océano"] = "ocean",
         ["minimalista"] = "minimal",
+        ["montaña"] = "mountain",
+        ["montañas"] = "mountain",
+        ["playa"] = "beach",
+        ["noche"] = "night",
+        ["nieve"] = "snow",
+        ["atardecer"] = "sunset",
+        ["flores"] = "flowers",
     };
 
     public static string ToEnglish(string? term)
@@ -79,4 +90,7 @@ public static class DiscoverTerms
         var text = (term ?? string.Empty).Trim();
         return Translations.TryGetValue(text, out var english) ? english : text;
     }
+
+    /// <summary>Si el término ya es una de las palabras en inglés que usan las categorías.</summary>
+    public static bool IsEnglish(string term) => Translations.Values.Contains(term, StringComparer.OrdinalIgnoreCase);
 }

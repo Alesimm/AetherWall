@@ -27,12 +27,19 @@ public sealed class JsonStore<T>(string path, JsonTypeInfo<T> typeInfo, Func<T, 
             catch (JsonException)
             {
                 // Corrupt file: keep a copy for diagnosis and start clean instead of crashing.
-                try { File.Copy(Path, Path + ".corrupt", overwrite: true); } catch (IOException) { }
+                try
+                {
+                    File.Copy(Path, Path + ".corrupt", overwrite: true);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                }
+
                 return new T();
             }
-            catch (IOException) when (attempt < 3)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 3)
             {
-                Thread.Sleep(40); // the other process is mid-write
+                Thread.Sleep(40); // the other process is mid-write (replacing a file can also deny access for an instant)
             }
         }
     }
@@ -54,13 +61,14 @@ public sealed class JsonStore<T>(string path, JsonTypeInfo<T> typeInfo, Func<T, 
                 File.Move(temp, Path, overwrite: true);
                 return;
             }
-            catch (IOException) when (attempt < 5)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 5)
             {
                 Thread.Sleep(40);
             }
-            catch (UnauthorizedAccessException) when (attempt < 5)
+            catch
             {
-                Thread.Sleep(40);
+                File.Delete(temp); // no dejar restos junto al archivo bueno
+                throw;
             }
         }
     }

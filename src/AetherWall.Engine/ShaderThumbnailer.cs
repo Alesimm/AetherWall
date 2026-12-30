@@ -8,6 +8,9 @@ public static class ShaderThumbnailer
     public const int Width = 528;
     public const int Height = 300;
 
+    // De una en una: al abrir Descubrir se piden todas a la vez y cada una crea su dispositivo Direct3D.
+    private static readonly Lock Gate = new();
+
     public static string? GetOrCreate(string shaderPath, string? cacheDirectory = null)
     {
         try
@@ -18,16 +21,24 @@ public static class ShaderThumbnailer
                 return cache;
             }
 
-            if (ShaderRenderer.RenderStill(File.ReadAllText(shaderPath), Width, Height, 12f) is not { } pixels)
+            lock (Gate)
             {
-                return null;
-            }
+                if (File.Exists(cache))
+                {
+                    return cache;
+                }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
-            var temp = cache + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            VideoThumbnailer.WriteRgbPngFromBgra(temp, pixels, Width, Height);
-            File.Move(temp, cache, overwrite: true);
-            return cache;
+                if (ShaderRenderer.RenderStill(File.ReadAllText(shaderPath), Width, Height, 12f) is not { } pixels)
+                {
+                    return null;
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
+                var temp = cache + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                VideoThumbnailer.WriteRgbPngFromBgra(temp, pixels, Width, Height);
+                File.Move(temp, cache, overwrite: true);
+                return cache;
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
