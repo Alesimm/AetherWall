@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AetherWall.Core;
 using AetherWall.Engine.Interop;
 using Windows.UI.Composition;
@@ -14,11 +15,25 @@ internal sealed class WallpaperWindow : IDisposable
     private readonly Action _problemChanged;
     private readonly DeepSuspendTracker _power = new();
 
+    private const nuint RevealTimer = 120;
+    private const uint RevealedMessage = Native.WM_APP + 40;
+    private const uint RevealPollMs = 30, SlowRevealPollMs = 500;
+    private static readonly TimeSpan PictureTimeout = TimeSpan.FromSeconds(10);
+    private readonly TimeSpan _transition;
+    private readonly long _createdAt = Stopwatch.GetTimestamp();
+    private WallpaperWindow? _previous; // sigue a la vista debajo hasta que esta la tape del todo
+    private WindowFade? _fade;
+
+    /// <summary>
+    /// La ventana nace invisible y aparece con un fundido cuando su fondo ya tiene imagen.
+    /// </summary>
     /// <param name="problemChanged">Called on the engine thread whenever <see cref="Problem"/> changes.</param>
+    /// <param name="previous">El fondo que sustituye. Si el constructor termina bien, esta ventana se encarga de cerrarlo.</param>
     public WallpaperWindow(DesktopHost host, WallpaperRequest request, Compositor compositor, ImageSurfaceFactory surfaces, bool muted,
-        int volume, Action problemChanged)
+        int volume, Action problemChanged, TimeSpan transition = default, WallpaperWindow? previous = null)
     {
         Request = request;
+        _transition = transition;
         _problemChanged = problemChanged;
         var b = request.Monitor.Bounds;
 
@@ -34,7 +49,7 @@ internal sealed class WallpaperWindow : IDisposable
             _renderer = request.Kind switch
             {
                 WallpaperKind.Video => new VideoRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, muted, volume, request.Fit, ReportProblem),
-                WallpaperKind.Web => new WebRenderer(Hwnd, request, muted, ReportProblem),
+                WallpaperKind.Web => new WebRenderer(Hwnd, request, muted, ReportProblem, transition),
                 WallpaperKind.Shader => new ShaderRenderer(Hwnd, request.Path, b, request.ShaderTargetFps, ReportProblem),
                 _ => new ImageRenderer(Hwnd, compositor, surfaces, request.Path, b.Width, b.Height, request.Fit, ReportProblem,
                     request.GifCacheBudgetBytes),
@@ -49,6 +64,9 @@ internal sealed class WallpaperWindow : IDisposable
             WindowClass.Destroy(Hwnd);
             throw;
         }
+
+        _previous = previous?.TakeVisible();
+        Native.SetTimer(Hwnd, RevealTimer, RevealPollMs, 0);
     }
 
     public nint Hwnd { get; }
@@ -108,8 +126,49 @@ internal sealed class WallpaperWindow : IDisposable
 
     public void SetVolume(int volume) => _renderer.SetVolume(volume);
 
+    /// <summary>Lo que se ve ahora mismo: esta ventana o, si todavía no había aparecido, la que tiene debajo.</summary>
+    private WallpaperWindow? TakeVisible()
+    {
+        if (_fade is not null)
+        {
+            return this;
+        }
+
+        var below = _previous;
+        _previous = null;
+        Dispose();
+        return below;
+    }
+
+    /// <summary>Espera a que haya imagen de verdad antes de tapar el fondo anterior: así nunca se ve negro.</summary>
+    private void TryReveal()
+    {
+        if (_renderer.HasPicture)
+        {
+            Native.KillTimer(Hwnd, RevealTimer);
+            _previous?.SetMuted(true);
+            // Con el escritorio tapado o bloqueado nadie vería el fundido.
+            _fade = new WindowFade(Hwnd, _power.State == MonitorPowerState.Running ? _transition : TimeSpan.Zero, RevealedMessage);
+        }
+        else if (Problem is not null || Stopwatch.GetElapsedTime(_createdAt) > PictureTimeout)
+        {
+            // No se puede mostrar: queda a la vista el fondo de Windows. Si se recupera, aparecerá.
+            ReleasePrevious();
+            Native.SetTimer(Hwnd, RevealTimer, SlowRevealPollMs, 0);
+        }
+    }
+
+    private void ReleasePrevious()
+    {
+        _previous?.Dispose();
+        _previous = null;
+    }
+
     public void Dispose()
     {
+        Native.KillTimer(Hwnd, RevealTimer);
+        _fade?.Dispose();
+        ReleasePrevious();
         _renderer.Dispose();
         WindowClass.Destroy(Hwnd);
     }
@@ -123,6 +182,20 @@ internal sealed class WallpaperWindow : IDisposable
         }
     }
 
-    private nint? OnMessage(nint hwnd, uint message, nuint wParam, nint lParam) =>
-        _renderer?.HandleMessage(hwnd, message, wParam, lParam);
+    private nint? OnMessage(nint hwnd, uint message, nuint wParam, nint lParam)
+    {
+        if (message == Native.WM_TIMER && wParam == RevealTimer)
+        {
+            TryReveal();
+            return 0;
+        }
+
+        if (message == RevealedMessage)
+        {
+            ReleasePrevious();
+            return 0;
+        }
+
+        return _renderer?.HandleMessage(hwnd, message, wParam, lParam);
+    }
 }

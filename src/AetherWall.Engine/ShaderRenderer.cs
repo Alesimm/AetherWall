@@ -86,6 +86,8 @@ internal sealed unsafe class ShaderRenderer : IWallpaperRenderer
 
     public bool IsAnimated => true;
 
+    public bool HasPicture => _ready;
+
     /// <summary>
     /// Windows redondea los temporizadores a saltos de unos 15,6 ms: pedir 16 ms daba ~37 fps.
     /// Se pide un poco menos para caer en el salto correcto.

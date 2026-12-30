@@ -70,6 +70,14 @@ public sealed partial class MainWindow : Window, IDisposable
             _ => $"Cada {m} minutos",
         }, m))];
 
+    private static readonly Choice<int>[] TransitionChoices =
+    [
+        new("Sin fundido", 0),
+        new("Rápida (0,5 s)", 500),
+        new("Suave (1 s)", 1000),
+        new("Lenta (2 s)", 2000),
+    ];
+
     private static readonly Choice<ContentMediaFilter>[] DiscoverFilterChoices =
     [
         new("Todo", ContentMediaFilter.All),
@@ -180,6 +188,7 @@ public sealed partial class MainWindow : Window, IDisposable
         ProfileBox.ItemsSource = ProfileChoices;
 
         SlideshowIntervalBox.ItemsSource = SlideshowIntervalChoices;
+        TransitionBox.ItemsSource = TransitionChoices;
         _stateStamp = StateFileStamp();
 
         RefreshMonitors(force: true);
@@ -460,6 +469,7 @@ public sealed partial class MainWindow : Window, IDisposable
         AutostartSwitch.IsOn = ReadAutostart();
         SlideshowIntervalBox.SelectedItem = SlideshowIntervalChoices.FirstOrDefault(c => c.Value == _state.SlideshowMinutes)
             ?? SlideshowIntervalChoices[0];
+        TransitionBox.SelectedItem = TransitionChoices.MinBy(c => Math.Abs(c.Value - _state.TransitionMs));
         FillSlideshowSources();
         SlideshowShuffleSwitch.IsOn = _state.SlideshowShuffle;
         if (PixabayKeyBox.FocusState == FocusState.Unfocused)
@@ -1310,6 +1320,7 @@ public sealed partial class MainWindow : Window, IDisposable
         _state.SlideshowMinutes = (SlideshowIntervalBox.SelectedItem as Choice<int>)?.Value ?? 0;
         _state.SlideshowSource = (SlideshowSourceBox.SelectedItem as Choice<string>)?.Value ?? Slideshow.All;
         _state.SlideshowShuffle = SlideshowShuffleSwitch.IsOn;
+        _state.TransitionMs = (TransitionBox.SelectedItem as Choice<int>)?.Value ?? _state.TransitionMs;
         SaveStateAndNotifyEngine();
     }
 

@@ -439,6 +439,8 @@ internal sealed unsafe class EngineApp
             }
         }
 
+        // El fondo que se sustituye sigue a la vista hasta que el nuevo esté listo.
+        var outgoing = new Dictionary<string, WallpaperWindow>(StringComparer.OrdinalIgnoreCase);
         foreach (var (id, window) in _windows.ToArray())
         {
             if (!wanted.TryGetValue(id, out var request)
@@ -451,8 +453,15 @@ internal sealed unsafe class EngineApp
                 || request.Monitor.Bounds != window.Request.Monitor.Bounds
                 || !window.IsAlive)
             {
-                window.Dispose();
                 _windows.Remove(id);
+                if (request is not null && window.IsAlive && request.Monitor.Bounds == window.Request.Monitor.Bounds)
+                {
+                    outgoing[id] = window;
+                }
+                else
+                {
+                    window.Dispose();
+                }
             }
         }
 
@@ -466,14 +475,17 @@ internal sealed unsafe class EngineApp
                 continue;
             }
 
+            outgoing.TryGetValue(id, out var previous);
             _slideshowElapsed = TimeSpan.Zero; // un fondo nuevo empieza su turno completo
             try
             {
-                _windows[id] = new WallpaperWindow(_host, request, _compositor!, _surfaces!, _state.Muted, _state.Volume, WriteStatus);
+                _windows[id] = new WallpaperWindow(_host, request, _compositor!, _surfaces!, _state.Muted, _state.Volume, WriteStatus,
+                    TimeSpan.FromMilliseconds(Math.Clamp(_state.TransitionMs, 0, AppState.MaxTransitionMs)), previous);
                 Log.Info($"Wallpaper on display {request.Monitor.ShortName}: {Path.GetFileName(request.Path)} ({request.Kind}, {request.Fit})");
             }
             catch (Exception ex)
             {
+                previous?.Dispose();
                 Log.Error($"Cannot show '{Path.GetFileName(request.Path)}' on display {request.Monitor.ShortName}", ex);
                 _missingFiles[id] = new EngineProblem(request.Monitor.ShortName, request.Path,
                     $"No se puede mostrar «{Path.GetFileName(request.Path)}».");

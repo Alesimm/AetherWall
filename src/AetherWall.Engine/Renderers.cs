@@ -18,6 +18,9 @@ internal interface IWallpaperRenderer : IDisposable
     /// <summary>True when the wallpaper moves, so pausing it while hidden saves work.</summary>
     bool IsAnimated { get; }
 
+    /// <summary>True en cuanto hay una imagen de verdad que enseñar (y no el negro de mientras carga).</summary>
+    bool HasPicture { get; }
+
     void SetPaused(bool paused);
 
     /// <summary>
@@ -150,6 +153,8 @@ internal sealed class ImageRenderer : IWallpaperRenderer
     }
 
     public bool IsAnimated => _animated;
+
+    public bool HasPicture => _brush is not null || _frozenBrush is not null;
 
     public void SetPaused(bool paused)
     {
@@ -377,9 +382,15 @@ internal sealed class ImageRenderer : IWallpaperRenderer
         }
 
         var due = TimeSpan.Zero;
+        var started = false;
         while (!stop.IsCancellationRequested)
         {
-            await _resume.Task.ConfigureAwait(false); // paused: nothing is decoded, nothing is uploaded
+            if (started) // el primer fotograma se enseña aunque esté en pausa
+            {
+                await _resume.Task.ConfigureAwait(false); // paused: nothing is decoded, nothing is uploaded
+            }
+
+            started = true;
             stop.ThrowIfCancellationRequested();
 
             var index = animation.NextIndex;
@@ -660,6 +671,32 @@ internal sealed class VideoRenderer : IWallpaperRenderer
     }
 
     public bool IsAnimated => true;
+
+    public bool HasPicture
+    {
+        get
+        {
+            if (_mpv is not null || _frozenBrush is not null)
+            {
+                return _frozenBrush is not null || _mpv!.HasPicture;
+            }
+
+            if (_player is null || _videoSize == default)
+            {
+                return false;
+            }
+
+            try
+            {
+                // El tamaño se sabe antes de que se dibuje nada; si el tiempo avanza, ya hay fotogramas.
+                return _paused || _player.PlaybackSession.Position > TimeSpan.Zero;
+            }
+            catch (Exception ex) when (ex is COMException or ObjectDisposedException or InvalidOperationException)
+            {
+                return false;
+            }
+        }
+    }
 
     public void SetPaused(bool paused)
     {

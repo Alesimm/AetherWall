@@ -282,6 +282,20 @@ public sealed class StoreTests : IDisposable
     }
 
     [Fact]
+    public void Transition_is_smooth_by_default_also_for_older_files_and_can_be_turned_off()
+    {
+        var path = Path.Combine(_dir, "state.json");
+        File.WriteAllText(path, "{ \"Schema\": 3 }");
+        var store = Stores.State(path);
+        var state = store.Load();
+        Assert.Equal(1000, state.TransitionMs);
+
+        state.TransitionMs = 0;
+        store.Save(state);
+        Assert.Equal(0, store.Load().TransitionMs);
+    }
+
+    [Fact]
     public void Settings_round_trip()
     {
         var store = Stores.State(Path.Combine(_dir, "state.json"));

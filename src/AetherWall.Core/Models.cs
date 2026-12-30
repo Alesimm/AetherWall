@@ -152,6 +152,11 @@ public sealed class AppState
 
     public bool SlideshowShuffle { get; set; }
 
+    public const int MaxTransitionMs = 5000;
+
+    /// <summary>Lo que tarda un fondo en fundirse con el siguiente; 0 = cambio directo.</summary>
+    public int TransitionMs { get; set; } = 1000;
+
     /// <summary>Clave gratuita de Pixabay del propio usuario. Solo se guarda en este equipo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PixabayApiKey { get; set; }

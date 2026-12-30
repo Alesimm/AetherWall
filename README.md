@@ -9,7 +9,7 @@
 Imágenes · GIF y WebP animados · Vídeos · Shaders · Fondos web aislados · Varios monitores
 
 <p>
-  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión (v1.2.0)</strong></a>
+  <a href="https://github.com/Alesimm/AetherWall/releases/latest"><strong>Descargar última versión</strong></a>
   ·
   <a href="SECURITY.md">Seguridad</a>
   ·
@@ -48,13 +48,13 @@ AetherWall muestra imágenes, GIF, WebP animados, vídeos o escenas web **detrá
 - **Varios monitores:** puedes aplicar el mismo fondo en todas las pantallas o elegir uno y un modo de ajuste distinto (*Rellenar*, *Ajustar*, *Estirar* o *Centrar*) para cada monitor.
 - **Descubrir:** busca por categoría o por nombre entre los fondos incluidos, el Workshop, Wallhaven y Pixabay (con tu clave gratuita). También puedes llevar tu búsqueda a MotionBGs, MoeWalls, DesktopHut, Pixabay, Coverr o Mixkit en el navegador.
 - **Pausa y bandeja:** cerrar la ventana no quita tus fondos; el motor queda en la bandeja del sistema con acceso rápido para abrir la app, pausar, pasar al siguiente fondo, silenciar o salir.
-- **Rotación automática:** en *Configuración* puedes cambiar de fondo cada cierto tiempo (toda la biblioteca, favoritos o una colección), en orden o al azar.
+- **Rotación automática:** en *Configuración* puedes cambiar de fondo cada cierto tiempo (toda la biblioteca, favoritos o una colección), en orden o al azar. El fondo nuevo aparece con un fundido suave cuando ya está listo, sin pasar por negro; puedes elegir la duración.
 - **Perfiles de energía:** elige entre *Eco*, *Equilibrado* y *Alto rendimiento* según cuánto quieras priorizar el ahorro.
 - **Fondos web:** antes de ejecutar cualquier `.html` o `.awp` por primera vez, la app te pide confirmación explícita.
 
 ---
 
-## Qué incluye (`v1.2.0`)
+## Qué incluye (`v1.3.0`)
 
 | Área | Estado | Detalle |
 |---|---|---|

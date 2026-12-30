@@ -27,6 +27,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
     internal const int MpvEventEndFile = 7;
     internal const int MpvEventFileLoaded = 8;
     internal const int MpvEventVideoReconfig = 17;
+    internal const int MpvEventPlaybackRestart = 21;
     internal const int MpvEndFileReasonError = 4;
 
     internal const int RenderParamInvalid = 0;
@@ -63,6 +64,7 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
     private Thread? _worker;
     private AutoResetEvent? _wakeup;
     private volatile bool _stopRequested;
+    private volatile bool _hasPicture;
     private volatile bool _paused;
     private volatile bool _muted;
     private volatile int _volume;
@@ -120,6 +122,9 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
 
         StartWorker();
     }
+
+    /// <summary>True cuando libmpv ya ha dibujado el primer fotograma.</summary>
+    public bool HasPicture => _hasPicture;
 
     public static bool IsAvailable => LibraryPresent.Value;
 
@@ -612,6 +617,10 @@ internal sealed unsafe class MpvVideoPlayer : IDisposable
                         readyNotified = true;
                         Native.PostMessageW(_hwnd, ReadyMessage, 0, 0);
                         Log.Info($"LibMPV ready ({modeLabel}): {_name} -> {_width}x{_height} ({_fit})");
+                    }
+                    else if (ev->EventId == MpvEventPlaybackRestart)
+                    {
+                        _hasPicture = true;
                     }
                     else if (ev->EventId == MpvEventEndFile && ev->Data != 0)
                     {

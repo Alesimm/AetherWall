@@ -1129,6 +1129,12 @@
                                         OnContent="Sí"
                                         Toggled="OnSlideshowChanged" />
                                 </Grid>
+                                <ComboBox
+                                    x:Name="TransitionBox"
+                                    HorizontalAlignment="Stretch"
+                                    DisplayMemberPath="Label"
+                                    Header="Transición al cambiar de fondo (también a mano)"
+                                    SelectionChanged="OnSlideshowSelected" />
                             </StackPanel>
                         </Border>
 

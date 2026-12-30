@@ -347,6 +347,10 @@ internal static unsafe class Native
     [DllImport("dwmapi.dll")]
     public static extern int DwmGetWindowAttribute(nint hwnd, uint attribute, out RECT value, int size);
 
+    /// <summary>Espera al siguiente fotograma del compositor de Windows.</summary>
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmFlush();
+
     // ---- tray -------------------------------------------------------------------------------
 
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]

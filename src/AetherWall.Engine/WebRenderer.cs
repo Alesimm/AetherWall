@@ -19,6 +19,7 @@ internal sealed class WebRenderer : IWallpaperRenderer
     private readonly WallpaperRequest _request;
     private readonly Action<string?> _reportProblem;
     private readonly string _controlTitle;
+    private readonly TimeSpan _transition;
     private readonly ResolvedWebWallpaper? _resolved;
     private Process? _process;
     private nint _control;
@@ -28,12 +29,13 @@ internal sealed class WebRenderer : IWallpaperRenderer
     private bool _deepSuspended;
     private bool _disposed;
 
-    public WebRenderer(nint window, WallpaperRequest request, bool muted, Action<string?> reportProblem)
+    public WebRenderer(nint window, WallpaperRequest request, bool muted, Action<string?> reportProblem, TimeSpan transition = default)
     {
         _window = window;
         _request = request;
         _muted = muted;
         _reportProblem = reportProblem;
+        _transition = transition;
         _controlTitle = $"AetherWall.WebHost.{Guid.NewGuid():N}";
 
         if (!request.WebApproved)
@@ -61,6 +63,11 @@ internal sealed class WebRenderer : IWallpaperRenderer
     }
 
     public bool IsAnimated => true;
+
+    /// <summary>La página vive en la ventana del WebHost, que hace su propio fundido: está lista cuando ya es opaca.</summary>
+    public bool HasPicture =>
+        (_control != 0 || (_process is not null && (_control = WindowFinder.FindByTitle(_controlTitle)) != 0))
+        && Native.GetLayeredWindowAttributes(_control, out _, out var alpha, out _) && alpha == byte.MaxValue;
 
     public void SetPaused(bool paused)
     {
@@ -181,6 +188,8 @@ internal sealed class WebRenderer : IWallpaperRenderer
         psi.ArgumentList.Add(_paused ? "1" : "0");
         psi.ArgumentList.Add("--parent-pid");
         psi.ArgumentList.Add(Environment.ProcessId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        psi.ArgumentList.Add("--transition");
+        psi.ArgumentList.Add(((int)_transition.TotalMilliseconds).ToString(System.Globalization.CultureInfo.InvariantCulture));
         psi.ArgumentList.Add("--control-title");
         psi.ArgumentList.Add(_controlTitle);
 

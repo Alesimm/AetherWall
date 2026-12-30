@@ -1,4 +1,5 @@
 using AetherWall.Core;
+using AetherWall.Engine.Interop;
 using Microsoft.Win32;
 using Windows.Foundation.Collections;
 using Windows.Graphics.Imaging;
@@ -402,6 +403,7 @@ public sealed class AutostartTests : IDisposable
     }
 }
 
+[Collection("Ventanas del motor")]
 public sealed class WindowFinderTests
 {
     [Fact]
@@ -501,6 +503,75 @@ public sealed class ShaderThumbnailTests : TempFolderTests
         Assert.NotNull(Assert.Single(results.Distinct()));
         Assert.Single(Directory.GetFiles(Dir, "*.png"));
         Assert.Empty(Directory.GetFiles(Dir, "*.tmp"));
+    }
+}
+
+[Collection("Ventanas del motor")] // WindowClass es de un solo hilo, como el motor
+public sealed class WindowFadeTests
+{
+    private const uint Done = Native.WM_APP + 99;
+
+    private static nint CreateLayered(MessageHandler handler)
+    {
+        var hwnd = WindowClass.Create("fundido", Native.WS_EX_TOOLWINDOW | Native.WS_EX_LAYERED, Native.WS_POPUP, 0, 0, 10, 10, handler);
+        Native.SetLayeredWindowAttributes(hwnd, 0, 0, Native.LWA_ALPHA);
+        return hwnd;
+    }
+
+    private static byte AlphaOf(nint hwnd)
+    {
+        Assert.True(Native.GetLayeredWindowAttributes(hwnd, out _, out var alpha, out _));
+        return alpha;
+    }
+
+    [Fact]
+    public void Opacity_only_goes_up_and_starts_and_ends_gently()
+    {
+        var steps = Enumerable.Range(0, 61).Select(i => (int)WindowFade.AlphaAt(i / 60.0)).ToList();
+        Assert.Equal(0, steps[0]);
+        Assert.Equal(128, steps[30]);
+        Assert.Equal(255, steps[60]);
+        Assert.Equal(steps.Order(), steps);
+        Assert.True(steps[3] < 4 && steps[57] > 251);
+        Assert.Equal((0, 255), (WindowFade.AlphaAt(-1), WindowFade.AlphaAt(2)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(250)]
+    public void The_window_ends_opaque_and_says_so(int milliseconds)
+    {
+        var finished = false;
+        var hwnd = CreateLayered((_, message, _, _) =>
+        {
+            finished |= message == Done;
+            return null;
+        });
+        using var fade = new WindowFade(hwnd, TimeSpan.FromMilliseconds(milliseconds), Done);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!finished && clock.ElapsedMilliseconds < 5000 && Native.GetMessageW(out var msg, 0, 0, 0) > 0)
+        {
+            Native.DispatchMessageW(msg);
+        }
+
+        Assert.True(finished);
+        Assert.True(clock.ElapsedMilliseconds >= milliseconds - 50);
+        Assert.Equal(255, AlphaOf(hwnd));
+        WindowClass.Destroy(hwnd);
+    }
+
+    [Fact]
+    public void Disposing_halfway_stops_the_fade()
+    {
+        var hwnd = CreateLayered((_, _, _, _) => null);
+        var fade = new WindowFade(hwnd, TimeSpan.FromSeconds(30), Done);
+        Thread.Sleep(50);
+        fade.Dispose();
+        var alpha = AlphaOf(hwnd);
+        Thread.Sleep(50);
+        Assert.Equal(alpha, AlphaOf(hwnd));
+        Assert.True(alpha < 255);
+        WindowClass.Destroy(hwnd);
     }
 }
 
