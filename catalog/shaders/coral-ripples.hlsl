@@ -1,4 +1,5 @@
 // Coral Ripples — ondas que salen del cursor sobre agua oscura.
+// Etiquetas: nature, ocean, minimal
 
 cbuffer AetherParams : register(b0)
 {

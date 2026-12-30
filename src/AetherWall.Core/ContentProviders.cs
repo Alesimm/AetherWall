@@ -192,7 +192,7 @@ public sealed class WorkshopCatalogProvider(
                 continue;
             }
 
-            if (!isBrowseAll && !MatchesTerm(entry, term))
+            if (!isBrowseAll && !MatchesTerm(entry, term) && !MatchesTerm(entry, DiscoverTerms.ToEnglish(term)))
             {
                 continue;
             }
@@ -313,8 +313,10 @@ public sealed class WallhavenProvider(HttpClient http, string? apiKey = null) : 
         return rawTerm.ToLowerInvariant() switch
         {
             "anime" => ("010", string.Empty, "toplist"),
-            "autos" or "cars" or "car" => ("100", "car", "toplist"),
+            "auto" or "autos" or "coche" or "coches" or "carro" or "carros" or "cars" or "car" => ("100", "car", "toplist"),
             "retro" or "synthwave" or "vaporwave" => ("110", "retro synthwave", "toplist"),
+            "juegos" or "videojuegos" or "games" => ("110", "video games", "toplist"),
+            "fantasia" or "fantasía" or "fantasy" => ("110", "fantasy art", "toplist"),
             "cyberpunk" => ("110", "cyberpunk", "toplist"),
             "espacio" or "space" => ("100", "space galaxy", "toplist"),
             "minimal" or "minimalista" => ("100", "minimalism dark", "toplist"),

@@ -152,6 +152,10 @@ public sealed class AppState
 
     public bool SlideshowShuffle { get; set; }
 
+    /// <summary>Clave gratuita de Pixabay del propio usuario. Solo se guarda en este equipo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PixabayApiKey { get; set; }
+
     /// <summary>
     /// Fondos web aprobados por el usuario (docs/SECURITY.md). Cada entrada une la huella del contenido
     /// con la ruta: si el archivo cambia, hay que volver a aprobarlo.

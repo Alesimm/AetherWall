@@ -284,6 +284,118 @@ public sealed class ContentProviderTests : IDisposable
         Assert.Equal("ws-img-1", car.Id);
     }
 
+    [Theory]
+    [InlineData("MotionBGs", "Nissan GT-R", "https://motionbgs.com/search?q=Nissan%20GT-R")]
+    [InlineData("DesktopHut", "autos", "https://www.desktophut.com/search/cars")]
+    [InlineData("MoeWalls", "popular", "https://moewalls.com/")]
+    [InlineData("MyLiveWallpapers", "anime", "https://mylivewallpapers.com/")]
+    [InlineData("Pixabay", "a/../b?x=1&y", "https://pixabay.com/videos/search/a%2F..%2Fb%3Fx%3D1%26y/")]
+    public void External_sites_open_the_search_with_the_typed_text(string site, string term, string expected) =>
+        Assert.Equal(expected, ExternalSites.All.Single(s => s.Name == site).BuildUrl(term));
+
+    [Fact]
+    public void Every_external_site_is_https()
+    {
+        Assert.All(ExternalSites.All, s =>
+        {
+            Assert.StartsWith("https://", s.BuildUrl(null), StringComparison.Ordinal);
+            Assert.StartsWith(new Uri(s.HomeUrl).GetLeftPart(UriPartial.Authority), s.BuildUrl("anime"), StringComparison.Ordinal);
+        });
+    }
+
+    [Theory]
+    [InlineData("autos", "night-drive")]
+    [InlineData("anime", "sakura-breeze")]
+    [InlineData("espacio", "nebula-drift")]
+    [InlineData("juegos", "pixel-hills")]
+    [InlineData("Neon Rain", "neon-rain")]
+    public async Task Included_shaders_are_found_by_category_or_name(string term, string expected)
+    {
+        var provider = new BuiltInShaderProvider(ShadersFolder());
+        var result = await provider.SearchAsync(new ContentSearchQuery(term), TestContext.Current.CancellationToken);
+
+        Assert.Contains(result.Items, i => i.Id == expected && i.Kind == WallpaperKind.Shader && File.Exists(i.DownloadUrl));
+        Assert.True(result.Items.Count < Directory.GetFiles(ShadersFolder()).Length);
+    }
+
+    [Fact]
+    public async Task Included_shaders_all_have_name_and_tags_and_hide_from_images()
+    {
+        var provider = new BuiltInShaderProvider(ShadersFolder());
+        var ct = TestContext.Current.CancellationToken;
+        var all = await provider.SearchAsync(new ContentSearchQuery("popular"), ct);
+
+        Assert.Equal(Directory.GetFiles(ShadersFolder(), "*.hlsl").Length, all.Items.Count);
+        Assert.All(all.Items, i => Assert.True(char.IsUpper(i.Title[0]) && !i.Title.Contains('—'), i.Title));
+        Assert.All(all.Items, i => Assert.Contains("// Etiquetas:", File.ReadAllText(i.DownloadUrl), StringComparison.Ordinal));
+        Assert.Empty((await provider.SearchAsync(new ContentSearchQuery("popular", ContentMediaFilter.Images), ct)).Items);
+        Assert.Empty((await provider.SearchAsync(new ContentSearchQuery("popular", Page: 2), ct)).Items);
+    }
+
+    private static string ShadersFolder([System.Runtime.CompilerServices.CallerFilePath] string here = "") =>
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here)!, "..", "..", "catalog", "shaders"));
+
+    private const string PixabayJson = """
+        {"total":2,"totalHits":2,"hits":[
+          {"id":125,"pageURL":"https://pixabay.com/videos/id-125/","type":"film","tags":"car, night, road, city","user":"Ana",
+           "videos":{
+             "large":{"url":"https://cdn.pixabay.com/video/125_large.mp4","width":3840,"height":2160,"size":9,"thumbnail":"https://cdn.pixabay.com/video/125_large.jpg"},
+             "medium":{"url":"https://cdn.pixabay.com/video/125_medium.mp4","width":1920,"height":1080,"size":5,"thumbnail":"https://cdn.pixabay.com/video/125_medium.jpg"}}},
+          {"id":126,"tags":"","videos":{"large":{"url":"","width":0,"height":0,"size":0,"thumbnail":""}}}
+        ]}
+        """;
+
+    [Fact]
+    public async Task Pixabay_picks_a_reasonable_size_and_caches_for_a_day_without_storing_the_key()
+    {
+        var calls = new List<string>();
+        using var http = new HttpClient(new StubHandler((req, _) =>
+        {
+            calls.Add(req.RequestUri!.AbsoluteUri);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(PixabayJson) };
+        }));
+        var cache = Path.Combine(_dir, "cache");
+        var provider = new PixabayProvider(http, () => " clave-secreta ", cache);
+        var ct = TestContext.Current.CancellationToken;
+
+        var item = Assert.Single((await provider.SearchAsync(new ContentSearchQuery("autos"), ct)).Items);
+        Assert.Equal("https://cdn.pixabay.com/video/125_medium.mp4", item.DownloadUrl);
+        Assert.Equal((1920, 1080, "Ana", "Car · night · road"), (item.Width, item.Height, item.Author, item.Title));
+        Assert.Contains("key=clave-secreta&", calls[0], StringComparison.Ordinal);
+        Assert.Contains("q=cars&lang=en", calls[0], StringComparison.Ordinal);
+        Assert.Contains("safesearch=true", calls[0], StringComparison.Ordinal);
+
+        Assert.Single((await provider.SearchAsync(new ContentSearchQuery("autos"), ct)).Items);
+        Assert.Single(calls);
+        var file = Assert.Single(Directory.GetFiles(cache));
+        Assert.DoesNotContain("clave-secreta", file + await File.ReadAllTextAsync(file, ct), StringComparison.Ordinal);
+
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddHours(-25));
+        await provider.SearchAsync(new ContentSearchQuery("autos"), ct);
+        Assert.Equal(2, calls.Count);
+    }
+
+    [Fact]
+    public async Task Pixabay_stays_silent_without_key_and_explains_a_rejected_one()
+    {
+        var calls = 0;
+        using var http = new HttpClient(new StubHandler((_, _) =>
+        {
+            calls++;
+            return new HttpResponseMessage(HttpStatusCode.BadRequest) { Content = new StringContent("[ERROR 400] Invalid or missing API key") };
+        }));
+        var ct = TestContext.Current.CancellationToken;
+
+        var none = await new PixabayProvider(http, () => null, _dir).SearchAsync(new ContentSearchQuery("anime"), ct);
+        Assert.Empty(none.Items);
+        Assert.Null(none.Warning);
+        Assert.Equal(0, calls);
+
+        var rejected = await new PixabayProvider(http, () => "mala", _dir).SearchAsync(new ContentSearchQuery("anime"), ct);
+        Assert.Contains("clave", rejected.Warning, StringComparison.Ordinal);
+        Assert.Null((await new PixabayProvider(http, () => "x", _dir).SearchAsync(new ContentSearchQuery("anime", Page: 9), ct)).Warning);
+    }
+
     [Fact]
     public void Wallhaven_maps_retro_paisajes_and_space_queries()
     {

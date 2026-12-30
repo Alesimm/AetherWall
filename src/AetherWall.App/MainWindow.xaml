@@ -715,6 +715,7 @@
                                         BorderThickness="0"
                                         FontSize="12.5"
                                         KeyDown="OnDiscoverSearchKeyDown"
+                                        TextChanged="OnDiscoverSearchTextChanged"
                                         PlaceholderText="Anime, autos, cyberpunk, espacio...">
                                         <TextBox.Resources>
                                             <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
@@ -761,10 +762,12 @@
                                 <Button x:Name="CatAnimated" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Animados" CornerRadius="15" FontSize="12" Tag="animated" />
                                 <Button x:Name="CatCars" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Autos" CornerRadius="15" FontSize="12" Tag="cars" />
                                 <Button x:Name="CatAnime" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Anime" CornerRadius="15" FontSize="12" Tag="anime" />
-                                <Button x:Name="CatNature" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Paisajes" CornerRadius="15" FontSize="12" Tag="paisajes" />
+                                <Button x:Name="CatGames" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Juegos" CornerRadius="15" FontSize="12" Tag="games" />
                                 <Button x:Name="CatCyberpunk" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Cyberpunk" CornerRadius="15" FontSize="12" Tag="cyberpunk" />
-                                <Button x:Name="CatRetro" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Retro" CornerRadius="15" FontSize="12" Tag="retro" />
+                                <Button x:Name="CatNature" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Paisajes" CornerRadius="15" FontSize="12" Tag="paisajes" />
                                 <Button x:Name="CatSpace" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Espacio" CornerRadius="15" FontSize="12" Tag="space" />
+                                <Button x:Name="CatFantasy" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Fantasía" CornerRadius="15" FontSize="12" Tag="fantasy" />
+                                <Button x:Name="CatRetro" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Retro" CornerRadius="15" FontSize="12" Tag="retro" />
                                 <Button x:Name="CatMinimal" Height="30" Padding="12,0" Click="OnDiscoverChipClick" Content="Minimal" CornerRadius="15" FontSize="12" Tag="minimal" />
                             </StackPanel>
                         </ScrollViewer>
@@ -800,35 +803,19 @@
                                 x:Name="DiscoverMoreButton"
                                 Height="30"
                                 Padding="11,0,10,0"
-                                AutomationProperties.Name="Más sitios y acciones"
+                                AutomationProperties.Name="Más acciones"
                                 Background="{StaticResource StudioCardBrush}"
                                 BorderBrush="{StaticResource StudioBorderBrush}"
                                 CornerRadius="8"
                                 FontSize="12"
-                                ToolTipService.ToolTip="Buscar en páginas externas, añadir shaders o importar">
+                                ToolTipService.ToolTip="Añadir shaders o importar un archivo">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <TextBlock VerticalAlignment="Center" Text="Más sitios" />
+                                    <TextBlock VerticalAlignment="Center" Text="Añadir" />
                                     <FontIcon VerticalAlignment="Center" FontSize="9" Foreground="{StaticResource StudioMutedBrush}" Glyph="&#xE70D;" />
                                 </StackPanel>
                                 <Button.Flyout>
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                        <MenuFlyoutItem Click="OnOpenExternalSiteClick" Tag="https://www.desktophut.com/" Text="DesktopHut">
-                                            <MenuFlyoutItem.Icon>
-                                                <FontIcon Glyph="&#xE774;" />
-                                            </MenuFlyoutItem.Icon>
-                                        </MenuFlyoutItem>
-                                        <MenuFlyoutItem Click="OnOpenExternalSiteClick" Tag="https://moewalls.com/" Text="MoeWalls">
-                                            <MenuFlyoutItem.Icon>
-                                                <FontIcon Glyph="&#xE774;" />
-                                            </MenuFlyoutItem.Icon>
-                                        </MenuFlyoutItem>
-                                        <MenuFlyoutItem Click="OnOpenExternalSiteClick" Tag="https://mylivewallpapers.com/" Text="MyLiveWallpapers">
-                                            <MenuFlyoutItem.Icon>
-                                                <FontIcon Glyph="&#xE774;" />
-                                            </MenuFlyoutItem.Icon>
-                                        </MenuFlyoutItem>
-                                        <MenuFlyoutSeparator />
-                                        <MenuFlyoutItem Click="OnAddBuiltInShadersClick" Text="Añadir shaders base (HLSL)">
+                                        <MenuFlyoutItem Click="OnAddBuiltInShadersClick" Text="Todos los shaders incluidos">
                                             <MenuFlyoutItem.Icon>
                                                 <FontIcon Glyph="&#xE790;" />
                                             </MenuFlyoutItem.Icon>
@@ -847,75 +834,44 @@
                     <!--  Results Area  -->
                     <ScrollViewer Grid.Row="2" Padding="32,0,32,16" VerticalScrollBarVisibility="Auto">
                         <StackPanel Spacing="14">
-                            <!--  Aviso compacto y auto-ocultable con acceso rápido a más sitios  -->
+                            <!--  Búsqueda en páginas externas, siempre en el navegador del usuario  -->
                             <Border
-                                x:Name="DiscoverTipBanner"
-                                Padding="14,9,8,9"
+                                Padding="16,12,16,14"
                                 Background="{StaticResource StudioCardBrush}"
                                 BorderBrush="{StaticResource StudioBorderBrush}"
                                 BorderThickness="1"
-                                CornerRadius="10"
-                                Opacity="0"
-                                Visibility="Collapsed">
-                                <Grid ColumnSpacing="10">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <FontIcon
-                                        Grid.Column="0"
-                                        VerticalAlignment="Center"
-                                        FontSize="12.5"
-                                        Foreground="{StaticResource StudioAccentBrush}"
-                                        Glyph="&#xE774;" />
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        VerticalAlignment="Center"
-                                        FontSize="12"
-                                        Foreground="{StaticResource StudioBodyBrush}"
-                                        Text="¿Más vídeos animados (autos, anime, paisajes)? Explora en tu navegador y arrastra el archivo aquí."
-                                        TextWrapping="Wrap" />
-                                    <Button
-                                        Grid.Column="2"
-                                        Height="26"
-                                        Padding="10,0"
-                                        VerticalAlignment="Center"
-                                        Background="{StaticResource StudioElevatedBrush}"
-                                        BorderBrush="{StaticResource StudioBorderBrush}"
-                                        CornerRadius="6"
-                                        FontSize="11.5">
-                                        <StackPanel Orientation="Horizontal" Spacing="5">
-                                            <TextBlock VerticalAlignment="Center" Text="Buscar" />
-                                            <FontIcon VerticalAlignment="Center" FontSize="8.5" Foreground="{StaticResource StudioMutedBrush}" Glyph="&#xE70D;" />
-                                        </StackPanel>
-                                        <Button.Flyout>
-                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                                <MenuFlyoutItem Click="OnOpenExternalSiteClick" Tag="https://www.desktophut.com/" Text="DesktopHut" />
-                                                <MenuFlyoutItem Click="OnOpenExternalSiteClick" Tag="https://moewalls.com/" Text="MoeWalls" />
-                                                <MenuFlyoutItem Click="OnOpenExternalSiteClick" Tag="https://mylivewallpapers.com/" Text="MyLiveWallpapers" />
-                                                <MenuFlyoutSeparator />
-                                                <MenuFlyoutItem Click="OnAddBuiltInShadersClick" Text="Añadir shaders base (HLSL)" />
-                                                <MenuFlyoutItem Click="OnAddClick" Text="Importar archivo…" />
-                                            </MenuFlyout>
-                                        </Button.Flyout>
-                                    </Button>
-                                    <Button
-                                        Grid.Column="3"
-                                        Width="26"
-                                        Height="26"
-                                        Padding="0"
-                                        VerticalAlignment="Center"
-                                        AutomationProperties.Name="Cerrar aviso"
-                                        Background="Transparent"
-                                        BorderThickness="0"
-                                        Click="OnDismissDiscoverTipClick"
-                                        CornerRadius="6"
-                                        ToolTipService.ToolTip="Cerrar">
-                                        <FontIcon FontSize="10" Foreground="{StaticResource StudioMutedBrush}" Glyph="&#xE711;" />
-                                    </Button>
-                                </Grid>
+                                CornerRadius="12">
+                                <StackPanel Spacing="10">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock
+                                            x:Name="ExternalSitesTitle"
+                                            FontSize="13.5"
+                                            FontWeight="SemiBold"
+                                            Foreground="{StaticResource StudioInkBrush}"
+                                            Text="Más fondos en la web"
+                                            TextTrimming="CharacterEllipsis" />
+                                        <TextBlock
+                                            x:Name="ExternalSitesHint"
+                                            FontSize="12"
+                                            Foreground="{StaticResource StudioMutedBrush}"
+                                            Text="Se abre en tu navegador. Cuando descargues un fondo, AetherWall te ofrecerá añadirlo."
+                                            TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Grid ColumnSpacing="12" RowSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource StudioBodyBrush}" Text="Anime, autos y juegos" />
+                                        <StackPanel x:Name="FanSitesPanel" Grid.Column="1" Orientation="Horizontal" Spacing="6" />
+                                        <TextBlock Grid.Row="1" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource StudioBodyBrush}" Text="Vídeo de uso libre" />
+                                        <StackPanel x:Name="StockSitesPanel" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="6" />
+                                    </Grid>
+                                </StackPanel>
                             </Border>
 
                             <TextBlock
@@ -941,6 +897,38 @@
                                 ScrollViewer.VerticalScrollBarVisibility="Disabled"
                                 ScrollViewer.VerticalScrollMode="Disabled"
                                 SelectionMode="None">
+                                <GridView.GroupStyle>
+                                    <GroupStyle HidesIfEmpty="True">
+                                        <GroupStyle.HeaderTemplate>
+                                            <DataTemplate x:DataType="local:DiscoverSection">
+                                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                                    <TextBlock
+                                                        FontSize="17"
+                                                        FontWeight="SemiBold"
+                                                        Foreground="{StaticResource StudioInkBrush}"
+                                                        Text="{x:Bind Title}" />
+                                                    <TextBlock
+                                                        Margin="0,0,0,2"
+                                                        VerticalAlignment="Bottom"
+                                                        FontSize="12"
+                                                        Foreground="{StaticResource StudioMutedBrush}"
+                                                        Text="{x:Bind Hint}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </GroupStyle.HeaderTemplate>
+                                        <GroupStyle.HeaderContainerStyle>
+                                            <Style TargetType="GridViewHeaderItem">
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="GridViewHeaderItem">
+                                                            <ContentPresenter Margin="0,6,0,12" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </GroupStyle.HeaderContainerStyle>
+                                    </GroupStyle>
+                                </GridView.GroupStyle>
                                 <GridView.ItemContainerStyle>
                                     <Style TargetType="GridViewItem">
                                         <Setter Property="Margin" Value="0,0,16,20" />
@@ -1139,6 +1127,49 @@
                                         OnContent="Sí"
                                         Toggled="OnSlideshowChanged" />
                                 </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!--  Fuentes en línea  -->
+                        <Border
+                            Padding="20"
+                            Background="{StaticResource StudioCardBrush}"
+                            BorderBrush="{StaticResource StudioBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="12">
+                            <StackPanel Spacing="12">
+                                <TextBlock FontSize="13.5" FontWeight="SemiBold" Foreground="{StaticResource StudioInkBrush}" Text="Fuentes en línea" />
+                                <TextBlock
+                                    FontSize="12.5"
+                                    Foreground="{StaticResource StudioBodyBrush}"
+                                    Text="Añade tu clave gratuita de Pixabay para buscar y descargar sus vídeos desde Descubrir. La clave solo se guarda en este equipo."
+                                    TextWrapping="Wrap" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <PasswordBox
+                                        x:Name="PixabayKeyBox"
+                                        AutomationProperties.Name="Clave de Pixabay"
+                                        PlaceholderText="Clave de Pixabay" />
+                                    <Button
+                                        x:Name="PixabaySaveButton"
+                                        Grid.Column="1"
+                                        Click="OnSavePixabayKeyClick"
+                                        Content="Guardar" />
+                                    <Button
+                                        Grid.Column="2"
+                                        Click="OnGetPixabayKeyClick"
+                                        Content="Conseguir clave" />
+                                </Grid>
+                                <TextBlock
+                                    x:Name="PixabayStatusText"
+                                    FontSize="12"
+                                    Foreground="{StaticResource StudioMutedBrush}"
+                                    Text=""
+                                    TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>
 

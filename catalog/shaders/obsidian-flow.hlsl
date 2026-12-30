@@ -1,4 +1,5 @@
 // Obsidian Flow — shader HLSL minimalista con la paleta obsidiana/coral de AetherWall.
+// Etiquetas: minimal
 // Interactúa con el ratón con muy bajo consumo de GPU y RAM.
 
 cbuffer AetherParams : register(b0)

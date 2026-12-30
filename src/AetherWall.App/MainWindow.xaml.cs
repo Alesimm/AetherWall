@@ -9,6 +9,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Data;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
@@ -53,8 +54,10 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private static readonly Choice<string?>[] DiscoverProviderChoices =
     [
-        new("Todas", null),
+        new("Todas las fuentes", null),
+        new("Incluidos", "included"),
         new("Workshop", "workshop"),
+        new("Pixabay", "pixabay"),
         new("Wallhaven", "wallhaven"),
     ];
 
@@ -76,7 +79,7 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private readonly List<WallpaperItem> _all = [];
     private readonly ObservableCollection<WallpaperItem> _items = [];
-    private readonly ObservableCollection<RemoteWallpaperItem> _discoverItems = [];
+    private readonly ObservableCollection<DiscoverSection> _discoverSections = [];
     private readonly HttpClient _contentHttp = ContentHttp.CreateClient();
     private readonly ContentAggregator _aggregator;
     private readonly WallpaperDownloader _downloader;
@@ -90,9 +93,6 @@ public sealed partial class MainWindow : Window, IDisposable
 
     private readonly DispatcherTimer _hoverPreviewTimer = new() { Interval = TimeSpan.FromMilliseconds(550) };
     private readonly DispatcherTimer _volumeDebounceTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
-    private readonly DispatcherTimer _discoverTipTimer = new() { Interval = TimeSpan.FromSeconds(10) };
-    private bool _discoverTipShownOnce;
-    private Storyboard? _discoverTipStoryboard;
     private int _pendingVolume = 35;
     private readonly UpdateService _updates = new();
     private CancellationTokenSource? _discoverCts;
@@ -150,7 +150,9 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _aggregator = new ContentAggregator(
         [
+            new BuiltInShaderProvider(),
             new WorkshopCatalogProvider(_contentHttp),
+            new PixabayProvider(_contentHttp, () => _state?.PixabayApiKey),
             new WallhavenProvider(_contentHttp),
         ]);
         _downloader = new WallpaperDownloader(_contentHttp);
@@ -158,7 +160,8 @@ public sealed partial class MainWindow : Window, IDisposable
         _state = _stateStore.Load();
         LoadBrandLogo();
         Gallery.ItemsSource = _items;
-        DiscoverGrid.ItemsSource = _discoverItems;
+        DiscoverGrid.ItemsSource = new CollectionViewSource { IsSourceGrouped = true, Source = _discoverSections }.View;
+        BuildExternalSiteButtons();
         _syncingDiscoverFilters = true;
         DiscoverProviderBox.ItemsSource = DiscoverProviderChoices;
         DiscoverProviderBox.SelectedIndex = 0;
@@ -203,7 +206,6 @@ public sealed partial class MainWindow : Window, IDisposable
 
         _hoverPreviewTimer.Tick += (_, _) => StartActiveHoverPreview();
         _volumeDebounceTimer.Tick += (_, _) => FlushPendingVolume();
-        _discoverTipTimer.Tick += (_, _) => HideDiscoverTip();
 
         Activated += (_, e) =>
         {
@@ -224,12 +226,11 @@ public sealed partial class MainWindow : Window, IDisposable
         _statusTimer.Stop();
         _updateTimer.Stop();
         _volumeDebounceTimer.Stop();
-        _discoverTipTimer.Stop();
         _hoverPreviewTimer.Stop();
         _downloadsWatcher?.Dispose();
         _downloadsWatcher = null;
         _discoverCts?.Cancel();
-        foreach (var card in _discoverItems)
+        foreach (var card in _discoverSections.SelectMany(g => g))
         {
             card.DownloadCts?.Cancel();
         }
@@ -462,6 +463,10 @@ public sealed partial class MainWindow : Window, IDisposable
         SlideshowSourceBox.ItemsSource = sources;
         SlideshowSourceBox.SelectedItem = sources.FirstOrDefault(c => c.Value == _state.SlideshowSource) ?? sources[0];
         SlideshowShuffleSwitch.IsOn = _state.SlideshowShuffle;
+        if (PixabayKeyBox.FocusState == FocusState.Unfocused)
+        {
+            PixabayKeyBox.Password = _state.PixabayApiKey ?? string.Empty;
+        }
         ProfileBox.SelectedItem = ProfileChoices.First(c => c.Value == _state.Profile);
         RefreshTranslucentTbStatus();
 
@@ -932,15 +937,88 @@ public sealed partial class MainWindow : Window, IDisposable
         }
     }
 
-    private void OnOpenExternalSiteClick(object sender, RoutedEventArgs e)
+    private string CurrentDiscoverTerm
     {
-        // MenuFlyoutItem no hereda de Button; FrameworkElement funciona para menús y botones.
-        if (sender is not FrameworkElement { Tag: string url })
+        get
         {
+            var typed = DiscoverSearchBox.Text.Trim();
+            return typed.Length > 0 ? typed : _activeDiscoverCategory;
+        }
+    }
+
+    private void BuildExternalSiteButtons()
+    {
+        foreach (var site in ExternalSites.All)
+        {
+            var button = new Button
+            {
+                Content = site.Name,
+                Height = 28,
+                Padding = new Thickness(12, 0, 12, 0),
+                CornerRadius = new CornerRadius(8),
+                FontSize = 12,
+                Background = (Brush)Application.Current.Resources["StudioElevatedBrush"],
+                BorderBrush = (Brush)Application.Current.Resources["StudioBorderBrush"],
+                Foreground = (Brush)Application.Current.Resources["StudioInkBrush"],
+            };
+            ToolTipService.SetToolTip(button, site.SearchUrl is null
+                ? $"Abre {site.Name} en tu navegador"
+                : $"Busca en {site.Name} con tu navegador");
+            button.Click += (_, _) => OpenUrlOrShowFallback(site.BuildUrl(CurrentDiscoverTerm));
+            (site.Group == ExternalSiteGroup.Fans ? FanSitesPanel : StockSitesPanel).Children.Add(button);
+        }
+
+        UpdateExternalSitesTitle();
+    }
+
+    private void UpdateExternalSitesTitle()
+    {
+        var typed = DiscoverSearchBox.Text.Trim();
+        var category = DiscoverCategories.FirstOrDefault(c => (string)c.Tag == _activeDiscoverCategory)?.Content as string;
+        var term = typed.Length > 0 ? typed : _activeDiscoverCategory is "popular" or "animated" ? null : category;
+        ExternalSitesTitle.Text = string.IsNullOrEmpty(term) ? "Más fondos en la web" : $"Buscar «{term}» en la web";
+    }
+
+    private void OnDiscoverSearchTextChanged(object sender, TextChangedEventArgs e) => UpdateExternalSitesTitle();
+
+    private void OnGetPixabayKeyClick(object sender, RoutedEventArgs e) => OpenUrlOrShowFallback("https://pixabay.com/api/docs/");
+
+    private async void OnSavePixabayKeyClick(object sender, RoutedEventArgs e)
+    {
+        var key = PixabayKeyBox.Password.Trim();
+        _state = _stateStore.Load();
+        _state.PixabayApiKey = key.Length == 0 ? null : key;
+        _stateStore.Save(_state);
+        _stateStamp = StateFileStamp();
+        _discoverLoadedOnce = false; // Descubrir se recarga con la fuente nueva
+        if (key.Length == 0)
+        {
+            PixabayStatusText.Text = "Sin clave: Pixabay no aparece en Descubrir.";
             return;
         }
 
-        OpenUrlOrShowFallback(url);
+        PixabaySaveButton.IsEnabled = false;
+        PixabayStatusText.Text = "Comprobando la clave...";
+        try
+        {
+            // Carpeta de un solo uso: una respuesta guardada daría por buena una clave incorrecta.
+            var probe = Path.Combine(AppPaths.SearchCacheDir, "probe-" + Guid.NewGuid().ToString("N"));
+            var result = await new PixabayProvider(_contentHttp, () => key, probe).SearchAsync(new ContentSearchQuery("cars", PageSize: 3));
+            if (Directory.Exists(probe))
+            {
+                Directory.Delete(probe, recursive: true);
+            }
+
+            PixabayStatusText.Text = result.Warning ?? "Clave guardada y comprobada. Pixabay ya aparece en Descubrir.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"No se pudo limpiar la prueba de Pixabay: {ex.Message}");
+        }
+        finally
+        {
+            PixabaySaveButton.IsEnabled = true;
+        }
     }
 
     private void OpenUrlOrShowFallback(string url)
@@ -1535,64 +1613,7 @@ public sealed partial class MainWindow : Window, IDisposable
             _discoverLoadedOnce = true;
             await RunDiscoverSearchAsync("popular");
         }
-
-        if (!_discoverTipShownOnce)
-        {
-            _discoverTipShownOnce = true;
-            ShowDiscoverTip();
-        }
     }
-
-    private void ShowDiscoverTip()
-    {
-        _discoverTipStoryboard?.Stop();
-        DiscoverTipBanner.Visibility = Visibility.Visible;
-        var sb = new Storyboard();
-        var fadeIn = new DoubleAnimation
-        {
-            From = 0,
-            To = 1,
-            Duration = TimeSpan.FromMilliseconds(220),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
-        };
-        Storyboard.SetTarget(fadeIn, DiscoverTipBanner);
-        Storyboard.SetTargetProperty(fadeIn, "Opacity");
-        sb.Children.Add(fadeIn);
-        _discoverTipStoryboard = sb;
-        sb.Begin();
-
-        _discoverTipTimer.Stop();
-        _discoverTipTimer.Start();
-    }
-
-    private void HideDiscoverTip()
-    {
-        _discoverTipTimer.Stop();
-        _discoverTipStoryboard?.Stop();
-        if (DiscoverTipBanner.Visibility != Visibility.Visible)
-        {
-            return;
-        }
-
-        var sb = new Storyboard();
-        var fadeOut = new DoubleAnimation
-        {
-            To = 0,
-            Duration = TimeSpan.FromMilliseconds(360),
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
-        };
-        Storyboard.SetTarget(fadeOut, DiscoverTipBanner);
-        Storyboard.SetTargetProperty(fadeOut, "Opacity");
-        sb.Children.Add(fadeOut);
-        sb.Completed += (_, _) =>
-        {
-            DiscoverTipBanner.Visibility = Visibility.Collapsed;
-        };
-        _discoverTipStoryboard = sb;
-        sb.Begin();
-    }
-
-    private void OnDismissDiscoverTipClick(object sender, RoutedEventArgs e) => HideDiscoverTip();
 
     private void OnNavSettingsClick(object sender, RoutedEventArgs e)
     {
@@ -1649,6 +1670,13 @@ public sealed partial class MainWindow : Window, IDisposable
         NavDiscoverButton.Foreground = _showingDiscover && !_showingSettings ? activeFg : mutedFg;
         NavSettingsButton.Background = _showingSettings ? activeBg : transparent;
         NavSettingsButton.Foreground = _showingSettings ? activeFg : mutedFg;
+
+        // Con teclado la barra se abre al recibir el foco; al elegir sección se recoge para no tapar el contenido.
+        if (SidebarRail.ActualWidth > 64 && Root.XamlRoot is { } root
+            && FocusManager.GetFocusedElement(root) is Control { FocusState: FocusState.Keyboard })
+        {
+            AnimateSidebar(expanded: false);
+        }
 
         ViewTitleText.Text = _activeFilter switch
         {
@@ -2076,6 +2104,9 @@ public sealed partial class MainWindow : Window, IDisposable
         await RunDiscoverSearchAsync(cat is "animated" or "popular" ? "popular" : cat);
     }
 
+    private Button[] DiscoverCategories =>
+        [CatPopular, CatAnimated, CatCars, CatAnime, CatGames, CatCyberpunk, CatNature, CatSpace, CatFantasy, CatRetro, CatMinimal];
+
     private void UpdateDiscoverChipVisuals()
     {
         var activeBg = (Brush)Application.Current.Resources["StudioAccentBrush"];
@@ -2084,14 +2115,15 @@ public sealed partial class MainWindow : Window, IDisposable
         var idleFg = (Brush)Application.Current.Resources["StudioBodyBrush"];
         var idleBorder = (Brush)Application.Current.Resources["StudioBorderBrush"];
 
-        Button[] chips = [CatPopular, CatAnimated, CatAnime, CatCars, CatRetro, CatCyberpunk, CatNature, CatMinimal, CatSpace];
-        foreach (var chip in chips)
+        foreach (var chip in DiscoverCategories)
         {
             var isSelected = string.Equals(chip.Tag as string, _activeDiscoverCategory, StringComparison.OrdinalIgnoreCase);
             chip.Background = isSelected ? activeBg : idleBg;
             chip.Foreground = isSelected ? activeFg : idleFg;
             chip.BorderBrush = isSelected ? activeBg : idleBorder;
         }
+
+        UpdateExternalSitesTitle();
     }
 
     private async Task RunDiscoverSearchAsync(string? overrideTerm = null, bool loadMore = false)
@@ -2116,7 +2148,7 @@ public sealed partial class MainWindow : Window, IDisposable
         DiscoverLoadingRing.Visibility = Visibility.Visible;
         if (!loadMore)
         {
-            _discoverItems.Clear();
+            _discoverSections.Clear();
             DiscoverCountText.Text = string.Empty;
         }
 
@@ -2135,12 +2167,16 @@ public sealed partial class MainWindow : Window, IDisposable
             var added = 0;
             foreach (var remote in items)
             {
-                if (_discoverItems.Any(c => c.Remote.ProviderId == remote.ProviderId && c.Remote.Id == remote.Id))
+                if (_discoverSections.SelectMany(g => g).Any(c => c.Remote.ProviderId == remote.ProviderId && c.Remote.Id == remote.Id))
                 {
                     continue;
                 }
 
-                var card = new RemoteWallpaperItem(remote) { LocalPath = _downloader.FindDownloaded(remote) };
+                var card = new RemoteWallpaperItem(remote)
+                {
+                    // Los incluidos ya están en el equipo: se aplican sin descargar.
+                    LocalPath = remote.ProviderId == "included" ? remote.DownloadUrl : _downloader.FindDownloaded(remote),
+                };
                 if (!string.IsNullOrEmpty(remote.ThumbnailUrl))
                 {
                     try
@@ -2151,21 +2187,31 @@ public sealed partial class MainWindow : Window, IDisposable
                     {
                     }
                 }
+                else if (remote.Kind == WallpaperKind.Shader && card.LocalPath is { } shader)
+                {
+                    _ = LoadShaderThumbnailAsync(card, shader);
+                }
                 else if (remote.Kind == WallpaperKind.Video && !string.IsNullOrEmpty(remote.DownloadUrl))
                 {
                     _ = LoadRemoteVideoThumbnailAsync(card, remote.DownloadUrl);
                 }
 
-                _discoverItems.Add(card);
+                SectionFor(remote).Add(card);
                 added++;
             }
 
-            var count = _discoverItems.Count;
+            var count = _discoverSections.Sum(g => g.Count);
             DiscoverCountText.Text = count == 1 ? "1 fondo" : $"{count} fondos";
             DiscoverNoResults.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            DiscoverMoreResultsButton.Visibility = added > 0 && providerId != "workshop" && filter != ContentMediaFilter.Animated
+            DiscoverMoreResultsButton.Visibility = added > 0 && providerId is not ("workshop" or "included")
+                && (filter != ContentMediaFilter.Animated || !string.IsNullOrEmpty(_state.PixabayApiKey))
                 ? Visibility.Visible
                 : Visibility.Collapsed;
+
+            if (providerId == "pixabay" && string.IsNullOrEmpty(_state.PixabayApiKey))
+            {
+                warnings = ["Para buscar en Pixabay añade tu clave gratuita en Configuración → Fuentes en línea."];
+            }
 
             if (warnings.Count > 0)
             {
@@ -2197,6 +2243,34 @@ public sealed partial class MainWindow : Window, IDisposable
     {
         _discoverPage++;
         await RunDiscoverSearchAsync(loadMore: true);
+    }
+
+    /// <summary>Los bloques aparecen solo cuando tienen fondos y siempre en el mismo orden.</summary>
+    private DiscoverSection SectionFor(RemoteWallpaper remote)
+    {
+        var (order, title, hint) = remote.Kind switch
+        {
+            WallpaperKind.Shader => (1, "Interactivos", "Siguen al ratón y no hay que descargarlos"),
+            _ when remote.IsAnimated || remote.Kind != WallpaperKind.Image => (0, "Animados", "Vídeos en bucle para descargar"),
+            _ => (2, "Imágenes", "Fondos fijos en alta resolución"),
+        };
+        var section = _discoverSections.FirstOrDefault(g => g.Order == order);
+        if (section is null)
+        {
+            section = new DiscoverSection(order, title, hint);
+            _discoverSections.Insert(_discoverSections.Count(g => g.Order < order), section);
+        }
+
+        return section;
+    }
+
+    private static async Task LoadShaderThumbnailAsync(RemoteWallpaperItem card, string path)
+    {
+        var png = await Task.Run(() => ShaderThumbnailer.GetOrCreate(path));
+        if (png is not null)
+        {
+            card.Thumbnail = new BitmapImage(new Uri(png));
+        }
     }
 
     private static async Task LoadRemoteVideoThumbnailAsync(RemoteWallpaperItem card, string videoUrl)
@@ -2382,6 +2456,7 @@ public sealed partial class MainWindow : Window, IDisposable
             controls.Margin = new Thickness(0, narrow ? 10 : 0, 0, 0);
         }
 
+        ExternalSitesHint.Visibility = e.NewSize.Height < 600 ? Visibility.Collapsed : Visibility.Visible;
         var narrowDiscover = e.NewSize.Width < 1300;
         Grid.SetRow(DiscoverDropdowns, narrowDiscover ? 1 : 0);
         Grid.SetColumn(DiscoverDropdowns, narrowDiscover ? 0 : 1);

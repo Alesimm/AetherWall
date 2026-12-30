@@ -18,6 +18,8 @@ public sealed partial class RemoteWallpaperItem(RemoteWallpaper remote) : INotif
     {
         "workshop" => "Workshop",
         "wallhaven" => "Wallhaven",
+        "pixabay" => "Pixabay",
+        "included" => "Incluido con AetherWall",
         _ => Remote.ProviderId,
     };
 
